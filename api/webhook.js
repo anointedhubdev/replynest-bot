@@ -34,6 +34,21 @@ async function tg(method,body){
   return r.json();
 }
 
+async function safeJson(r){
+  const text=await r.text();
+  try{ return JSON.parse(text); }
+  catch{
+    const lines=text.split("\n").map(l=>l.trim()).filter(Boolean);
+    for(const line of lines){
+      const clean=line.replace(/^data:\s*/,"");
+      if(clean.startsWith("{")){
+        try{ return JSON.parse(clean); }catch{}
+      }
+    }
+    throw new Error("Bad response: "+text.slice(0,150));
+  }
+}
+
 async function isJoined(userId){
   if(verified.has(userId)) return true;
   for(const ch of CHANNELS){
@@ -112,10 +127,13 @@ async function getAliveModels(){
   if(cachedModels) return cachedModels;
 
   const r=await fetch("https://integrate.api.nvidia.com/v1/models",{
-    headers:{"Authorization":`Bearer ${AI_KEY}`}
+    headers:{
+      "Authorization":`Bearer ${AI_KEY}`,
+      "Accept":"application/json"
+    }
   });
-  const data=await r.json();
-  const all=(data.data||[]).map(m=>m.id);
+  const data=await safeJson(r);
+  const all=(data.data||[]).map(m=>m.id).filter(Boolean);
 
   const bad=["reasoning","embed","rerank","vision","-vl","audio","speech","tts","asr","safety","guard","parse","ocr","diffusion","image"];
   const good=all.filter(id=>!bad.some(w=>id.toLowerCase().includes(w)));
@@ -177,10 +195,14 @@ Never mention AI provider or API. User name is ${name}.`;
     try{
       const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
         method:"POST",
-        headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`},
-        body:JSON.stringify({model,messages,temperature:0.7,max_tokens:350})
+        headers:{
+          "Content-Type":"application/json",
+          "Authorization":`Bearer ${AI_KEY}`,
+          "Accept":"application/json"
+        },
+        body:JSON.stringify({model,messages,temperature:0.7,max_tokens:350,stream:false})
       });
-      const data=await r.json();
+      const data=await safeJson(r);
       const reply=data.choices?.[0]?.message?.content?.trim();
       if(reply){
         if(state==="chat"){
@@ -226,8 +248,9 @@ export default async function handler(req,res){
       if(raw.startsWith("/testai")){
         const sent=await tg("sendMessage",{chat_id:chatId,text:"⏳ Testing AI connection..."});
         try{
+          const models=await getAliveModels();
           const reply=await askAI(userId,name,"Say: AI connected successfully","serious","chat");
-          await tg("editMessageText",{chat_id:chatId,message_id:sent.result.message_id,text:`✅ ${reply}`});
+          await tg("editMessageText",{chat_id:chatId,message_id:sent.result.message_id,text:`✅ ${reply}\n\nModels: ${models.join(", ")}`});
         }catch(e){
           await tg("editMessageText",{chat_id:chatId,message_id:sent.result.message_id,text:`❌ AI error: ${e.message}`});
         }
