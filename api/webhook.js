@@ -1,4 +1,4 @@
-export const config = { maxDuration: 60 };
+7export const config = { maxDuration: 60 };
 
 const TOKEN = process.env.BOT_TOKEN;
 const AI_KEY = process.env.NVIDIA_API_KEY;
@@ -167,7 +167,7 @@ Never mention AI provider or API. User name is ${name}.`;
   for(const model of tryModels){
     try{
       const controller=new AbortController();
-      const timer=setTimeout(()=>controller.abort(),7000);
+      const timer=setTimeout(()=>controller.abort(),25000);
       const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
         method:"POST",
         signal:controller.signal,
