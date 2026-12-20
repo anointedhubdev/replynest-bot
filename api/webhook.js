@@ -1,3 +1,5 @@
+export const config = { maxDuration: 60 };
+
 const TOKEN = process.env.BOT_TOKEN;
 const AI_KEY = process.env.NVIDIA_API_KEY;
 const API = `https://api.telegram.org/bot${TOKEN}`;
@@ -8,10 +10,7 @@ const userState = new Map();
 const verified = new Set();
 
 const MODELS = [
-  "nvidia/nemotron-3.5-bolt-e4b",
-  "nvidia/nemotron-3-super-120b-a12b",
-  "meta/llama-3.3-70b-instruct",
-  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+  "nvidia/nemotron-3.5-bolt-e4b"
 ];
 let workingModel = null;
 
@@ -167,11 +166,15 @@ Never mention AI provider or API. User name is ${name}.`;
   let lastError="";
   for(const model of tryModels){
     try{
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),7000);
       const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
         method:"POST",
+        signal:controller.signal,
         headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`,"Accept":"application/json"},
-        body:JSON.stringify({model,messages,temperature:0.7,max_tokens:350,stream:false})
+        body:JSON.stringify({model,messages,temperature:0.7,max_tokens:250,stream:false})
       });
+      clearTimeout(timer);
       const data=await safeJson(r);
       const reply=data.choices?.[0]?.message?.content?.trim();
       if(reply){
