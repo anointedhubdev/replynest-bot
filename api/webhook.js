@@ -6,6 +6,7 @@ const memory = new Map();
 const userMode = new Map();
 const userState = new Map();
 const verified = new Set();
+let cachedModels = null;
 
 const CHANNELS = [
   { username:"@Homeofsocialexclusivetools", url:"https://t.me/Homeofsocialexclusivetools" },
@@ -107,6 +108,31 @@ async function setState(chatId,msgId,state){
   return tg("sendMessage",body);
 }
 
+async function getAliveModels(){
+  if(cachedModels) return cachedModels;
+
+  const r=await fetch("https://integrate.api.nvidia.com/v1/models",{
+    headers:{"Authorization":`Bearer ${AI_KEY}`}
+  });
+  const data=await r.json();
+  const all=(data.data||[]).map(m=>m.id);
+
+  const bad=["reasoning","embed","rerank","vision","-vl","audio","speech","tts","asr","safety","guard","parse","ocr","diffusion","image"];
+  const good=all.filter(id=>!bad.some(w=>id.toLowerCase().includes(w)));
+
+  const prefer=["llama-3.3","llama-4","nemotron-3-nano","nemotron-nano","qwen3","deepseek","mistral","gemma","llama"];
+  good.sort((a,b)=>{
+    const score=id=>{
+      const i=prefer.findIndex(p=>id.toLowerCase().includes(p));
+      return i===-1?99:i;
+    };
+    return score(a)-score(b);
+  });
+
+  cachedModels=good.slice(0,5);
+  return cachedModels;
+}
+
 async function askAI(userId,name,text,mode,state){
   if(!AI_KEY) throw new Error("NVIDIA_API_KEY missing for Vercel");
 
@@ -141,27 +167,34 @@ Never mention AI provider or API. User name is ${name}.`;
   }
 
   const history=state==="chat"?(memory.get(userId)||[]):[];
+  const messages=[{role:"system",content:system},...history,{role:"user",content:text}];
 
-  const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
-    method:"POST",
-    headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`},
-    body:JSON.stringify({
-      model:"meta/llama-3.1-8b-instruct",
-      messages:[{role:"system",content:system},...history,{role:"user",content:text}],
-      temperature:0.7,
-      max_tokens:350
-    })
-  });
+  const models=await getAliveModels();
+  if(!models.length) throw new Error("No alive model found, check API key");
 
-  const data=await r.json();
-  const reply=data.choices?.[0]?.message?.content?.trim();
-  if(!reply) throw new Error(data.error?.message||data.detail||"AI no reply, check key");
-
-  if(state==="chat"){
-    history.push({role:"user",content:text},{role:"assistant",content:reply});
-    memory.set(userId,history.slice(-10));
+  let lastError="";
+  for(const model of models.slice(0,3)){
+    try{
+      const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
+        method:"POST",
+        headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`},
+        body:JSON.stringify({model,messages,temperature:0.7,max_tokens:350})
+      });
+      const data=await r.json();
+      const reply=data.choices?.[0]?.message?.content?.trim();
+      if(reply){
+        if(state==="chat"){
+          history.push({role:"user",content:text},{role:"assistant",content:reply});
+          memory.set(userId,history.slice(-10));
+        }
+        return reply;
+      }
+      lastError=data.error?.message||data.detail||"Model no reply";
+    }catch(e){
+      lastError=e.message;
+    }
   }
-  return reply;
+  throw new Error(lastError);
 }
 
 export default async function handler(req,res){
