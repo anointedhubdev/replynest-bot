@@ -6,10 +6,7 @@ const memory = new Map();
 const userMode = new Map();
 const userState = new Map();
 const verified = new Set();
-
-const MODELS = [
-  "thinkingmachines/inkling-2-mini"
-];
+const MODEL = "thinkingmachines/inkling-2-mini";
 
 const CHANNELS = [
   { username:"@Homeofsocialexclusivetools", url:"https://t.me/Homeofsocialexclusivetools" },
@@ -18,14 +15,14 @@ const CHANNELS = [
 ];
 
 const MODES = {
-  serious:"Serious Human. Mature, calm, thoughtful, natural like a real person. Reply in English. Maximum one emoji.",
-  funny:"Funny and playful, in English, make the person laugh but reply well.",
+  serious:"Serious Human, mature, calm, natural, English, max one emoji.",
+  funny:"Funny and playful, English.",
   pidgin:"Nigerian Pidgin, natural and respectful.",
-  business:"Business minded, in English, money, client, sales, clear next step.",
-  motivational:"Motivational, in English, strong, encourage the person.",
-  romantic:"Romantic, in English, sweet, caring and soft.",
-  savage:"Savage, in English, sharp, blunt humour. No hate speech.",
-  professional:"Professional, formal, clean English."
+  business:"Business minded, English, clear next step.",
+  motivational:"Motivational, English, strong.",
+  romantic:"Romantic, English, sweet and soft.",
+  savage:"Savage, English, sharp humour, no hate.",
+  professional:"Professional, formal clean English."
 };
 
 async function tg(method,body){
@@ -128,18 +125,7 @@ function formatReply(reply,state){
   return `<pre>${esc(reply.trim())}</pre>`;
 }
 
-function fallback(text,state){
-  const t=text.toLowerCase();
-  if(t.includes("miss you")||t.includes("ignore"))
-    return "I miss you too. I am sorry I went quiet, I was just busy. I am here now, talk to me.\n---\nSorry, I was not ignoring you.\n---\nI understand how you feel. Let us talk properly now.";
-  if(t.includes("price")||t.includes("how much")||t.includes("cost"))
-    return "Thank you for asking. Let me send you the full details and price now.\n---\nIt is a good price, I will break it down for you.\n---\nTell me exactly what you need and I will give you the best offer.";
-  if(state==="chat")
-    return "I hear you. Tell me more, what exactly happened? I am here, we will reason it together.";
-  return "I understand you. Thank you for telling me, let us talk about it properly.\n---\nOkay, I have heard you.\n---\nI appreciate your message. Tell me more so I can reply you properly.";
-}
-
-async function tryModel(model,messages){
+async function tryAI(messages){
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),9000);
   try{
@@ -147,49 +133,38 @@ async function tryModel(model,messages){
       method:"POST",
       signal:controller.signal,
       headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`,"Accept":"application/json"},
-      body:JSON.stringify({model,messages,temperature:0.7,max_tokens:1000,stream:false,reasoning_effort:"low",chat_template_kwargs:{enable_thinking:false}})
+      body:JSON.stringify({model:MODEL,messages,temperature:0.7,max_tokens:500,stream:false,reasoning_effort:"low",chat_template_kwargs:{enable_thinking:false}})
     });
     const data=await r.json().catch(()=>({}));
-    const msg=data.choices?.[0]?.message||{};
-    const reply=(msg.content||"").trim();
-    if(!reply) throw new Error(model+" no content");
+    const reply=(data.choices?.[0]?.message?.content||"").trim();
+    if(!reply) throw new Error("AI no content, status "+r.status);
     return reply;
   }finally{ clearTimeout(timer); }
 }
 
 async function askAI(userId,name,text,mode,state){
-  if(!AI_KEY) return fallback(text,state);
   let system="";
-  if(state==="reply"){
-    system=`You are ReplyNest Bot, created by AnointedHub. Expert at perfect replies.
-User pastes a message someone sent them. Understand the emotion and what they want.
-Give exactly 3 replies the user can copy and send: first best, second short, third warm.
-Style: ${MODES[mode]}
-Separate each reply with a line containing only ---
-No numbering, no labels, no explanation.`;
-  }else if(state==="improve"){
-    system=`You are ReplyNest Bot, created by AnointedHub.
-Rewrite the rough reply mature and natural. Exactly 3 versions: best, short, warm.
-Style: ${MODES[mode]}
-Separate each version with a line containing only ---
-No numbering, no labels, no explanation.`;
+  if(state==="reply"||state==="improve"){
+    system=`ReplyNest by AnointedHub. Give exactly 3 ${state==="reply"?"replies to the message":"improved versions"}, separated by a line with only ---. Style: ${MODES[mode]} No numbering, no labels.`;
   }else if(state==="generate"){
-    system=`You are ReplyNest Bot, created by AnointedHub. Write ONE perfect ready-to-send message for the user situation. Style: ${MODES[mode]} Output only the message.`;
+    system=`ReplyNest by AnointedHub. Write ONE ready-to-send message. Style: ${MODES[mode]} Output only the message.`;
   }else{
-    system=`You are ReplyNest Bot, created by AnointedHub. Chat like a serious human about any situation, always know what to say. Style: ${MODES[mode]} Specific reply, no generic talk, 2-4 sentences. Never mention AI provider or API. User name is ${name}.`;
+    system=`ReplyNest by AnointedHub. Chat like a serious human, 2-4 sentences. Style: ${MODES[mode]} User name is ${name}.`;
   }
   const history=state==="chat"?(memory.get(userId)||[]):[];
   const messages=[{role:"system",content:system},...history,{role:"user",content:text}];
-  try{
-    const reply=await Promise.any(MODELS.map(m=>tryModel(m,messages)));
-    if(state==="chat"){
-      history.push({role:"user",content:text},{role:"assistant",content:reply});
-      memory.set(userId,history.slice(-10));
-    }
-    return reply;
-  }catch(e){
-    return fallback(text,state);
+  let lastError;
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const reply=await tryAI(messages);
+      if(state==="chat"){
+        history.push({role:"user",content:text},{role:"assistant",content:reply});
+        memory.set(userId,history.slice(-10));
+      }
+      return reply;
+    }catch(e){ lastError=e; }
   }
+  throw lastError;
 }
 
 function animateReading(chatId,msgId){
@@ -215,7 +190,7 @@ export default async function handler(req,res){
         await tg("sendMessage",{chat_id:chatId,text:"🟢 ReplyNest active. I am here."});
         return res.status(200).json({ok:true});
       }
-      if(m.chat.type==="private" && !(await isJoined(userId))){
+      if(raw.startsWith("/start") && m.chat.type==="private" && !(await isJoined(userId))){
         await forceJoin(chatId,null);
         return res.status(200).json({ok:true});
       }
@@ -227,29 +202,6 @@ export default async function handler(req,res){
       if(raw.startsWith("/mode")){ await modesMenu(chatId,null); return res.status(200).json({ok:true}); }
       if(raw.startsWith("/help")){
         await tg("sendMessage",{chat_id:chatId,text:"ℹ️ How to use ReplyNest\n\n1. Press 💬 Reply\n2. Paste their message\n3. Tap a reply to copy it, then send",reply_markup:HOME_BUTTONS});
-        return res.status(200).json({ok:true});
-      }
-      if(raw.startsWith("/debug")){
-        const sent=await tg("sendMessage",{chat_id:chatId,text:"⏳ Checking models..."});
-        let report="Key: "+(AI_KEY?"present, starts "+AI_KEY.slice(0,7):"MISSING")+"\n\n";
-        for(const model of MODELS){
-          try{
-            const controller=new AbortController();
-            const timer=setTimeout(()=>controller.abort(),9000);
-            const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
-              method:"POST",
-              signal:controller.signal,
-              headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`},
-              body:JSON.stringify({model,messages:[{role:"user",content:"Say hello"}],max_tokens:1000,stream:false,reasoning_effort:"low",chat_template_kwargs:{enable_thinking:false}})
-            });
-            clearTimeout(timer);
-            const text=await r.text();
-            report+=model+"\nStatus: "+r.status+"\n"+text.slice(0,500)+"\n\n";
-          }catch(e){
-            report+=model+"\nError: "+e.message+"\n\n";
-          }
-        }
-        await tg("editMessageText",{chat_id:chatId,message_id:sent.result.message_id,text:report.slice(0,3500)});
         return res.status(200).json({ok:true});
       }
 
@@ -266,17 +218,28 @@ export default async function handler(req,res){
       await tg("sendChatAction",{chat_id:chatId,action:"typing"});
       const sent=await tg("sendMessage",{chat_id:chatId,text:"⏳ Reading"});
       const stop=animateReading(chatId,sent.result.message_id);
-      const reply=await askAI(userId,name,text,mode,state);
-      stop();
-      const title=state==="reply"?"💬 Reply Options":state==="improve"?"✍️ Improved Reply":state==="generate"?"✨ Generated Message":"🧠 ReplyNest";
-      await tg("editMessageText",{
-        chat_id:chatId,message_id:sent.result.message_id,parse_mode:"HTML",
-        text:"<b>"+title+"</b>\nMode: "+(mode==="serious"?"Serious Human":mode)+"\n\n"+formatReply(reply,state)+"\nTap any reply to copy it.",
-        reply_markup:{inline_keyboard:[
-          [{text:"💬 Reply",callback_data:"state:reply"},{text:"✨ Generate",callback_data:"state:generate"}],
-          [{text:"🏠 Home",callback_data:"home"},{text:"🎭 Mode",callback_data:"modes"}]
-        ]}
-      });
+      try{
+        const reply=await askAI(userId,name,text,mode,state);
+        stop();
+        const title=state==="reply"?"💬 Reply Options":state==="improve"?"✍️ Improved Reply":state==="generate"?"✨ Generated Message":"🧠 ReplyNest";
+        await tg("editMessageText",{
+          chat_id:chatId,message_id:sent.result.message_id,parse_mode:"HTML",
+          text:"<b>"+title+"</b>\nMode: "+(mode==="serious"?"Serious Human":mode)+"\n\n"+formatReply(reply,state)+"\nTap any reply to copy it.",
+          reply_markup:{inline_keyboard:[
+            [{text:"💬 Reply",callback_data:"state:reply"},{text:"✨ Generate",callback_data:"state:generate"}],
+            [{text:"🏠 Home",callback_data:"home"},{text:"🎭 Mode",callback_data:"modes"}]
+          ]}
+        });
+      }catch(e){
+        stop();
+        await tg("editMessageText",{
+          chat_id:chatId,message_id:sent.result.message_id,
+          text:"⚠️ AI is busy right now. Please send the message again.\n\nError: "+e.message,
+          reply_markup:{inline_keyboard:[
+            [{text:"💬 Reply",callback_data:"state:reply"},{text:"🏠 Home",callback_data:"home"}]
+          ]}
+        });
+      }
     }
     if(u.callback_query){
       const q=u.callback_query, chatId=q.message.chat.id, msgId=q.message.message_id;
