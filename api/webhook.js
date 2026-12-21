@@ -2,6 +2,7 @@ const TOKEN = process.env.BOT_TOKEN;
 const AI_KEY = process.env.NVIDIA_API_KEY;
 const API = "https://api.telegram.org/bot" + TOKEN;
 const MODEL = "thinkingmachines/inkling-2-mini";
+export const maxDuration = 60;
 
 const scriptMemory = new Map();
 const lastRequest = new Map();
@@ -113,7 +114,7 @@ function formatParts(reply, labels) {
 
 async function tryAI(messages) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
+  const timer = setTimeout(() => controller.abort(), 25000);
   try {
     const r = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
       method:"POST",
