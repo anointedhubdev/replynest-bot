@@ -8,7 +8,10 @@ const userState = new Map();
 const verified = new Set();
 
 const MODELS = [
-  "meta/llama-3.3-70b-instruct"
+  "z-ai/glm-5.3-flash",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "deepseek-ai/deepseek-v4.1-flash",
+  "nvidia/nemotron-3-super-120b-a12b"
 ];
 
 const CHANNELS = [
@@ -163,12 +166,12 @@ Never mention AI provider or API. User name is ${name}.`;
   for(const model of MODELS){
     try{
       const controller=new AbortController();
-      const timer=setTimeout(()=>controller.abort(),8000);
+      const timer=setTimeout(()=>controller.abort(),4500);
       const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
         method:"POST",
         signal:controller.signal,
         headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`,"Accept":"application/json"},
-        body:JSON.stringify({model,messages,temperature:0.7,max_tokens:250,stream:false})
+        body:JSON.stringify({model,messages,temperature:0.7,max_tokens:200,stream:false})
       });
       clearTimeout(timer);
       const data=await safeJson(r);
