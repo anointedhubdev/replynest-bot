@@ -1,5 +1,3 @@
-7export const config = { maxDuration: 60 };
-
 const TOKEN = process.env.BOT_TOKEN;
 const AI_KEY = process.env.NVIDIA_API_KEY;
 const API = `https://api.telegram.org/bot${TOKEN}`;
@@ -10,9 +8,8 @@ const userState = new Map();
 const verified = new Set();
 
 const MODELS = [
-  "nvidia/nemotron-3.5-bolt-e4b"
+  "meta/llama-3.3-70b-instruct"
 ];
-let workingModel = null;
 
 const CHANNELS = [
   { username:"@Homeofsocialexclusivetools", url:"https://t.me/Homeofsocialexclusivetools" },
@@ -162,12 +159,11 @@ Never mention AI provider or API. User name is ${name}.`;
   }
   const history=state==="chat"?(memory.get(userId)||[]):[];
   const messages=[{role:"system",content:system},...history,{role:"user",content:text}];
-  const tryModels=workingModel?[workingModel,...MODELS.filter(m=>m!==workingModel)]:MODELS;
   let lastError="";
-  for(const model of tryModels){
+  for(const model of MODELS){
     try{
       const controller=new AbortController();
-      const timer=setTimeout(()=>controller.abort(),25000);
+      const timer=setTimeout(()=>controller.abort(),8000);
       const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
         method:"POST",
         signal:controller.signal,
@@ -178,7 +174,6 @@ Never mention AI provider or API. User name is ${name}.`;
       const data=await safeJson(r);
       const reply=data.choices?.[0]?.message?.content?.trim();
       if(reply){
-        workingModel=model;
         if(state==="chat"){
           history.push({role:"user",content:text},{role:"assistant",content:reply});
           memory.set(userId,history.slice(-10));
@@ -234,7 +229,6 @@ export default async function handler(req,res){
 
       const sent=await tg("sendMessage",{chat_id:chatId,text:"⏳ Reading message..."});
       const msgId=sent.result.message_id;
-      await tg("sendChatAction",{chat_id:chatId,action:"typing"});
       let reply;
       try{ reply=await askAI(userId,name,text,mode,state); }
       catch(e){ reply="⚠️ AI no reply now.\nError: "+e.message; }
