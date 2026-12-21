@@ -52,7 +52,7 @@ async function isJoined(userId) {
 const HOME = {inline_keyboard:[
   [{text:"💬 Reply Their Message", callback_data:"state:reply"}],
   [{text:"🎬 Generate Script", callback_data:"state:script"}],
-  [{text:"✍️ Improve My Reply", callback_data:"state:improve"}],
+  [{text:"✍️ Improve My Message", callback_data:"state:improve"}],
   [{text:"🎭 Mode", callback_data:"modes"}, {text:"ℹ️ Help", callback_data:"help"}]
 ]};
 
@@ -64,7 +64,7 @@ async function show(chatId, msgId, text, buttons) {
 
 function homeText(chatId, name) {
   const mode = userMode.get(chatId) || "serious";
-  return "𝗥𝗘𝗣𝗟𝗬𝗡𝗘𝗦𝗧 𝗕𝗢𝗧\n\nHello " + name + ", welcome.\n\nSomeone sent you a message\nyou don't know how to reply?\nPaste it, I will give you\nperfect replies to copy.\n\nOr discuss any situation with\nme, I will generate a script\nyou can send to the person.\n\nMode: " + (mode === "serious" ? "SERIOUS HUMAN" : mode.toUpperCase()) + "\n\nChoose what you want to do:";
+  return "𝗥𝗘𝗣𝗟𝗬𝗡𝗘𝗦𝗧 𝗕𝗢𝗧\n\nHello " + name + ", welcome.\n\nI generate messages you\ncan copy and send to anyone.\n\nPaste their message, I generate\nreplies to send back.\n\nTell me your situation, I generate\na script to send the person.\n\nMode: " + (mode === "serious" ? "SERIOUS HUMAN" : mode.toUpperCase()) + "\n\nChoose what you want to do:";
 }
 
 async function forceJoin(chatId, msgId) {
@@ -78,7 +78,7 @@ async function forceJoin(chatId, msgId) {
 
 async function modesMenu(chatId, msgId) {
   return show(chatId, msgId,
-    "🎭 Choose reply mode\n\nSerious Human is the default.\nMode affects replies and scripts.",
+    "🎭 Choose mode\n\nSerious Human is the default.\nMode affects every generated message.",
     {inline_keyboard:[
       [{text:"🧠 Serious", callback_data:"mode:serious"}, {text:"😂 Funny", callback_data:"mode:funny"}],
       [{text:"🇳🇬 Pidgin", callback_data:"mode:pidgin"}, {text:"💼 Business", callback_data:"mode:business"}],
@@ -92,9 +92,9 @@ async function setState(chatId, msgId, state) {
   userState.set(chatId, state);
   if (state === "script") scriptMemory.set(chatId, []);
   const prompts = {
-    reply:"💬 Reply Their Message\n\nPaste the message someone\nsent you, exactly as it is.\n\nI will give you 3 perfect replies\nyou can copy and send.",
-    script:"🎬 Generate Script\n\nDiscuss the situation with me first.\n\nWho do you want to message,\nand what happened?\n\nExample: My client owes me\n50k since last week, he keeps\nsaying tomorrow.",
-    improve:"✍️ Improve My Reply\n\nWrite your rough reply here.\n\nI will polish it to sound\nmature, clear and natural."
+    reply:"💬 Reply Their Message\n\nPaste the message someone\nsent you, exactly as it is.\n\nI will generate 3 replies\nyou can copy and send back.",
+    script:"🎬 Generate Script\n\nTell me the situation:\nwho you want to message,\nwhat happened, and what\nyou want to achieve.\n\nExample: Generate message to\nmy client who owes me 50k\nsince last week.",
+    improve:"✍️ Improve My Message\n\nWrite your rough message here.\n\nI will rewrite it better\nfor you to copy and send."
   };
   return show(chatId, msgId, prompts[state],
     {inline_keyboard:[[{text:"🏠 Home", callback_data:"home"}]]});
@@ -145,8 +145,8 @@ async function ai(messages) {
 function animate(chatId, msgId) {
   const frames = [
     "👀 Reading your message","👀 Reading your message.","👀 Reading your message..","👀 Reading your message...",
-    "🧠 Understanding the vibe","🧠 Understanding the vibe.","🧠 Understanding the vibe..",
-    "💭 Thinking of best reply","💭 Thinking of best reply.","💭 Thinking of best reply..",
+    "🧠 Understanding the situation","🧠 Understanding the situation.","🧠 Understanding the situation..",
+    "💭 Generating message","💭 Generating message.","💭 Generating message..",
     "✍️ Writing for you...","✨ Polishing...","✅ Almost ready..."
   ];
   const bars = ["▰▱▱▱▱","▰▰▱▱▱","▰▰▰▱▱","▰▰▰▰▱","▰▰▰▰▰"];
@@ -180,15 +180,15 @@ async function runAI(chatId, messages, onDone) {
 async function handleReply(chatId, text, mode, state) {
   lastRequest.set(chatId, {text:text, state:state});
   await runAI(chatId, [
-    {role:"system", content:"ReplyNest by AnointedHub. Give exactly 3 " +
-      (state === "reply" ? "replies to the message" : "improved versions") +
-      ", separated by a line with only ---. Style: " + MODES[mode] + " No numbering, no labels."},
+    {role:"system", content:"ReplyNest by AnointedHub. You do NOT chat with the user. You only generate messages the user can copy and send to another person. Give exactly 3 " +
+      (state === "reply" ? "replies the user can send back to the person who sent this message" : "improved versions of the user's message to send") +
+      ", separated by a line with only ---. Style: " + MODES[mode] + " No numbering, no labels, no explanation."},
     {role:"user", content:text}
   ], async (msgId, reply) => {
     await tg("editMessageText", {chat_id:chatId, message_id:msgId, parse_mode:"HTML",
-      text:"<b>" + (state === "reply" ? "💬 Reply Options" : "✍️ Improved Reply") + "</b>\nMode: " +
+      text:"<b>" + (state === "reply" ? "💬 Send One Of These" : "✍️ Improved Message") + "</b>\nMode: " +
         (mode === "serious" ? "Serious Human" : mode) + "\n\n" +
-        formatParts(reply, ["Reply 1","Reply 2","Reply 3"]) + "\nTap any reply to copy it.",
+        formatParts(reply, ["Reply 1","Reply 2","Reply 3"]) + "\nTap any message to copy it.",
       reply_markup:{inline_keyboard:[
         [{text:"🔄 Another 3", callback_data:"another"}, {text:"😂 Funny Version", callback_data:"funny"}],
         [{text:"💬 Reply", callback_data:"state:reply"}, {text:"🎬 Script", callback_data:"state:script"}],
@@ -197,52 +197,64 @@ async function handleReply(chatId, text, mode, state) {
   });
 }
 
-async function handleScriptChat(chatId, name, text) {
+function scriptSystem(mode, tone) {
+  const toneText = tone === "softer" ? "Make it softer and more polite."
+    : tone === "stronger" ? "Make it stronger and firmer, still respectful." : "";
+  return "ReplyNest by AnointedHub. You do NOT chat with the user and you do NOT reply to the user. Your only job is to generate a message/script the user can copy and send to another person, based on the situation they described. " +
+    "If who to message or what they want to achieve is missing, output exactly: ASK: followed by ONE short question. " +
+    "If you have enough information, output main script, then short version, separated by a line with only ---. " +
+    "Style: " + MODES[mode] + " " + toneText + " No labels, no explanation, never write as if you are talking to the user.";
+}
+
+async function showScript(chatId, msgId, reply, mode) {
+  if (reply.startsWith("ASK:")) {
+    await tg("editMessageText", {chat_id:chatId, message_id:msgId,
+      text:"🎬 " + reply.replace("ASK:","").trim(),
+      reply_markup:{inline_keyboard:[[{text:"🏠 Home", callback_data:"home"}]]}});
+    return;
+  }
+  await tg("editMessageText", {chat_id:chatId, message_id:msgId, parse_mode:"HTML",
+    text:"<b>🎬 Send This Script</b>\nMode: " + (mode === "serious" ? "Serious Human" : mode) + "\n\n" +
+      formatParts(reply, ["Main Script","Short Version"]) + "\nTap script to copy it.",
+    reply_markup:{inline_keyboard:[
+      [{text:"🔄 Another Version", callback_data:"script_now"}],
+      [{text:"✍️ Softer", callback_data:"script_softer"}, {text:"🔥 Stronger", callback_data:"script_stronger"}],
+      [{text:"🎬 New Script", callback_data:"state:script"}, {text:"🏠 Home", callback_data:"home"}]
+    ]}});
+}
+
+async function handleScript(chatId, text, mode) {
   const history = scriptMemory.get(chatId) || [];
   history.push({role:"user", content:text});
   scriptMemory.set(chatId, history.slice(-12));
   await runAI(chatId, [
-    {role:"system", content:"ReplyNest by AnointedHub. User wants a script to send someone. Discuss the situation like a serious human in English, 2-3 sentences. If information is missing, ask ONE important question. If you have enough, say you are ready and tell them to press Generate Script Now. Do not write the script yet. User name is " + name + "."},
+    {role:"system", content:scriptSystem(mode, "normal")},
     ...history
   ], async (msgId, reply) => {
     history.push({role:"assistant", content:reply});
     scriptMemory.set(chatId, history.slice(-12));
-    await tg("editMessageText", {chat_id:chatId, message_id:msgId,
-      text:"🎬 " + reply,
-      reply_markup:{inline_keyboard:[
-        [{text:"🎬 Generate Script Now", callback_data:"script_now"}],
-        [{text:"🏠 Home", callback_data:"home"}]
-      ]}});
+    await showScript(chatId, msgId, reply, mode);
   });
 }
 
-async function generateScript(chatId, msgId, tone) {
+async function regenerateScript(chatId, msgId, tone) {
   const mode = userMode.get(chatId) || "serious";
   const history = scriptMemory.get(chatId) || [];
-  const toneText = tone === "softer" ? "Make it softer and more polite."
-    : tone === "stronger" ? "Make it stronger and firmer, still respectful." : "";
   const stop = animate(chatId, msgId);
   try {
     const reply = await ai([
-      {role:"system", content:"ReplyNest by AnointedHub. From the discussion, write a script user can copy and send to the person. Give main script, then short version, separated by a line with only ---. Style: " + MODES[mode] + " " + toneText + " No labels, no explanation."},
+      {role:"system", content:scriptSystem(mode, tone)},
       ...history,
-      {role:"user", content:"Generate the script now."}
+      {role:"user", content:"Generate another version of the script to send."}
     ]);
     stop();
-    await tg("editMessageText", {chat_id:chatId, message_id:msgId, parse_mode:"HTML",
-      text:"<b>🎬 Your Script</b>\nMode: " + (mode === "serious" ? "Serious Human" : mode) + "\n\n" +
-        formatParts(reply, ["Main Script","Short Version"]) + "\nTap script to copy it.",
-      reply_markup:{inline_keyboard:[
-        [{text:"🔄 Regenerate", callback_data:"script_now"}],
-        [{text:"✍️ Softer", callback_data:"script_softer"}, {text:"🔥 Stronger", callback_data:"script_stronger"}],
-        [{text:"🎬 New Script", callback_data:"state:script"}, {text:"🏠 Home", callback_data:"home"}]
-      ]}});
+    await showScript(chatId, msgId, reply, mode);
   } catch(e) {
     stop();
     await tg("editMessageText", {chat_id:chatId, message_id:msgId,
-      text:"⚠️ AI is busy. Press Generate Script Now again.\n\nError: " + e.message,
+      text:"⚠️ AI is busy. Press Another Version again.\n\nError: " + e.message,
       reply_markup:{inline_keyboard:[
-        [{text:"🎬 Generate Script Now", callback_data:"script_now"}],
+        [{text:"🔄 Another Version", callback_data:"script_now"}],
         [{text:"🏠 Home", callback_data:"home"}]
       ]}});
   }
@@ -276,20 +288,20 @@ export default async function handler(req, res) {
         await modesMenu(chatId, null);
       } else if (raw.startsWith("/help")) {
         await show(chatId, null,
-          "ℹ️ How to use ReplyNest\n\n💬 Reply: paste their message, copy a reply.\n\n🎬 Script: discuss the situation, press Generate Script Now, copy the script.",
+          "ℹ️ How to use ReplyNest\n\n💬 Reply: paste their message, copy a reply to send back.\n\n🎬 Script: tell me the situation, copy the script to send the person.\n\n✍️ Improve: write your rough message, copy the better version.",
           HOME);
       } else {
         const mode = userMode.get(chatId) || "serious";
         const state = userState.get(chatId) || "reply";
         let text = raw;
-        if (m.photo) text = m.caption || "Someone sent a photo. Generate a reply to this photo.";
-        else if (m.sticker) text = "Someone sent a sticker. Generate a reply.";
-        else if (m.voice || m.audio) text = "Someone sent a voice note. Generate a reply.";
-        else if (m.document) text = "Someone sent a document. Generate a reply.";
-        else if (m.video) text = m.caption || "Someone sent a video. Generate a reply.";
-        else if (!text) text = "Someone sent a message. Generate a reply.";
+        if (m.photo) text = m.caption || "Someone sent a photo. Generate a reply to send back.";
+        else if (m.sticker) text = "Someone sent a sticker. Generate a reply to send back.";
+        else if (m.voice || m.audio) text = "Someone sent a voice note. Generate a reply to send back.";
+        else if (m.document) text = "Someone sent a document. Generate a reply to send back.";
+        else if (m.video) text = m.caption || "Someone sent a video. Generate a reply to send back.";
+        else if (!text) text = "Someone sent a message. Generate a reply to send back.";
 
-        if (state === "script") await handleScriptChat(chatId, name, text);
+        if (state === "script") await handleScript(chatId, text, mode);
         else await handleReply(chatId, text, mode, state);
       }
     }
@@ -319,7 +331,7 @@ export default async function handler(req, res) {
         await modesMenu(chatId, msgId);
       } else if (data === "help") {
         await show(chatId, msgId,
-          "ℹ️ How to use ReplyNest\n\n💬 Reply: paste their message, copy a reply.\n\n🎬 Script: discuss the situation, press Generate Script Now, copy the script.",
+          "ℹ️ How to use ReplyNest\n\n💬 Reply: paste their message, copy a reply to send back.\n\n🎬 Script: tell me the situation, copy the script to send the person.\n\n✍️ Improve: write your rough message, copy the better version.",
           HOME);
       } else if (data.startsWith("mode:")) {
         userMode.set(chatId, data.split(":")[1]);
@@ -331,11 +343,11 @@ export default async function handler(req, res) {
         if (last) await handleReply(chatId, last.text,
           data === "funny" ? "funny" : (userMode.get(chatId) || "serious"), last.state);
       } else if (data === "script_now") {
-        await generateScript(chatId, msgId, "normal");
+        await regenerateScript(chatId, msgId, "normal");
       } else if (data === "script_softer") {
-        await generateScript(chatId, msgId, "softer");
+        await regenerateScript(chatId, msgId, "softer");
       } else if (data === "script_stronger") {
-        await generateScript(chatId, msgId, "stronger");
+        await regenerateScript(chatId, msgId, "stronger");
       }
     }
   } catch(e) { console.error(e); }
