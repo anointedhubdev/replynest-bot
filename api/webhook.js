@@ -232,16 +232,26 @@ export default async function handler(req,res){
         return res.status(200).json({ok:true});
       }
       if(raw.startsWith("/debug")){
-        const sent=await tg("sendMessage",{chat_id:chatId,text:"⏳ Checking AI..."});
-        const stop=animateReading(chatId,sent.result.message_id);
-        try{
-          const reply=await Promise.any(MODELS.map(m=>tryModel(m,[{role:"user",content:"Reply in English only: Hello, let us play"}])));
-          stop();
-          await tg("editMessageText",{chat_id:chatId,message_id:sent.result.message_id,text:"✅ AI connected:\n\n"+reply});
-        }catch(e){
-          stop();
-          await tg("editMessageText",{chat_id:chatId,message_id:sent.result.message_id,text:"❌ All models failed: "+e.message});
+        const sent=await tg("sendMessage",{chat_id:chatId,text:"⏳ Checking models..."});
+        let report="Key: "+(AI_KEY?"present, starts "+AI_KEY.slice(0,7):"MISSING")+"\n\n";
+        for(const model of MODELS){
+          try{
+            const controller=new AbortController();
+            const timer=setTimeout(()=>controller.abort(),6000);
+            const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
+              method:"POST",
+              signal:controller.signal,
+              headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`},
+              body:JSON.stringify({model,messages:[{role:"user",content:"Say hello"}],max_tokens:20,stream:false})
+            });
+            clearTimeout(timer);
+            const text=await r.text();
+            report+=model+"\nStatus: "+r.status+"\n"+text.slice(0,220)+"\n\n";
+          }catch(e){
+            report+=model+"\nError: "+e.message+"\n\n";
+          }
         }
+        await tg("editMessageText",{chat_id:chatId,message_id:sent.result.message_id,text:report.slice(0,3500)});
         return res.status(200).json({ok:true});
       }
 
