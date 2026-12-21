@@ -133,7 +133,7 @@ async function tryAI(messages){
       method:"POST",
       signal:controller.signal,
       headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`,"Accept":"application/json"},
-      body:JSON.stringify({model:MODEL,messages,temperature:0.7,max_tokens:500,stream:false,reasoning_effort:"low",chat_template_kwargs:{enable_thinking:false}})
+      body:JSON.stringify({model:MODEL,messages,temperature:0.7,max_tokens:300,stream:false,reasoning_effort:"low",chat_template_kwargs:{enable_thinking:false}})
     });
     const data=await r.json().catch(()=>({}));
     const reply=(data.choices?.[0]?.message?.content||"").trim();
@@ -168,13 +168,32 @@ async function askAI(userId,name,text,mode,state){
 }
 
 function animateReading(chatId,msgId){
-  const frames=["⏳ Reading","⏳ Reading.","⏳ Reading..","⏳ Reading...","🧠 Thinking.","🧠 Thinking..","✍️ Writing reply..."];
+  const frames=[
+    "👀 Reading your message",
+    "👀 Reading your message.",
+    "👀 Reading your message..",
+    "👀 Reading your message...",
+    "🧠 Understanding the vibe",
+    "🧠 Understanding the vibe.",
+    "🧠 Understanding the vibe..",
+    "💭 Thinking of best reply",
+    "💭 Thinking of best reply.",
+    "💭 Thinking of best reply..",
+    "✍️ Writing Reply 1...",
+    "✍️ Writing Reply 2...",
+    "✍️ Writing Reply 3...",
+    "✨ Polishing your replies...",
+    "✅ Almost ready..."
+  ];
+  const bars=["▰▱▱▱▱","▰▰▱▱▱","▰▰▰▱▱","▰▰▰▰▱","▰▰▰▰▰"];
   let i=0;
   const timer=setInterval(()=>{
-    i=(i+1)%frames.length;
-    tg("editMessageText",{chat_id:chatId,message_id:msgId,text:frames[i]});
+    const frame=frames[i%frames.length];
+    const bar=bars[Math.min(Math.floor(i/3),bars.length-1)];
+    tg("editMessageText",{chat_id:chatId,message_id:msgId,text:frame+"\n\n"+bar});
     tg("sendChatAction",{chat_id:chatId,action:"typing"});
-  },900);
+    i++;
+  },700);
   return ()=>clearInterval(timer);
 }
 
@@ -216,7 +235,7 @@ export default async function handler(req,res){
       else if(!text) text="Someone sent a message. Generate a reply.";
 
       await tg("sendChatAction",{chat_id:chatId,action:"typing"});
-      const sent=await tg("sendMessage",{chat_id:chatId,text:"⏳ Reading"});
+      const sent=await tg("sendMessage",{chat_id:chatId,text:"👀 Reading your message\n\n▰▱▱▱▱"});
       const stop=animateReading(chatId,sent.result.message_id);
       try{
         const reply=await askAI(userId,name,text,mode,state);
