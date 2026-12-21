@@ -8,9 +8,7 @@ const userState = new Map();
 const verified = new Set();
 
 const MODELS = [
-  "thinkingmachines/inkling-2-mini",
-  "poolside/laguna-xs-2.1",
-  "nvidia/nemotron-3.5-bolt-e4b"
+  "thinkingmachines/inkling-2-mini"
 ];
 
 const CHANNELS = [
@@ -143,18 +141,18 @@ function fallback(text,state){
 
 async function tryModel(model,messages){
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),8000);
+  const timer=setTimeout(()=>controller.abort(),9000);
   try{
     const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
       method:"POST",
       signal:controller.signal,
       headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`,"Accept":"application/json"},
-      body:JSON.stringify({model,messages,temperature:0.7,max_tokens:300,stream:false})
+      body:JSON.stringify({model,messages,temperature:0.7,max_tokens:1000,stream:false,reasoning_effort:"low",chat_template_kwargs:{enable_thinking:false}})
     });
     const data=await r.json().catch(()=>({}));
     const msg=data.choices?.[0]?.message||{};
-    const reply=(msg.content||msg.reasoning_content||"").trim();
-    if(!reply) throw new Error(model+" no reply");
+    const reply=(msg.content||"").trim();
+    if(!reply) throw new Error(model+" no content");
     return reply;
   }finally{ clearTimeout(timer); }
 }
@@ -237,16 +235,16 @@ export default async function handler(req,res){
         for(const model of MODELS){
           try{
             const controller=new AbortController();
-            const timer=setTimeout(()=>controller.abort(),6000);
+            const timer=setTimeout(()=>controller.abort(),9000);
             const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
               method:"POST",
               signal:controller.signal,
               headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`},
-              body:JSON.stringify({model,messages:[{role:"user",content:"Say hello"}],max_tokens:20,stream:false})
+              body:JSON.stringify({model,messages:[{role:"user",content:"Say hello"}],max_tokens:1000,stream:false,reasoning_effort:"low",chat_template_kwargs:{enable_thinking:false}})
             });
             clearTimeout(timer);
             const text=await r.text();
-            report+=model+"\nStatus: "+r.status+"\n"+text.slice(0,220)+"\n\n";
+            report+=model+"\nStatus: "+r.status+"\n"+text.slice(0,500)+"\n\n";
           }catch(e){
             report+=model+"\nError: "+e.message+"\n\n";
           }
