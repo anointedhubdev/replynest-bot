@@ -8,8 +8,9 @@ const userState = new Map();
 const verified = new Set();
 
 const MODELS = [
-  "z-ai/glm-5.3-flash",
-  "minimaxai/minimax-m3.1-flash"
+  "thinkingmachines/inkling-2-mini",
+  "poolside/laguna-xs-2.1",
+  "nvidia/nemotron-3.5-bolt-e4b"
 ];
 
 const CHANNELS = [
@@ -123,23 +124,39 @@ function formatReply(reply,state){
       parts=reply.split(/\n(?=\d+[\.\)]\s)/).map(p=>p.replace(/^\d+[\.\)]\s*/,"").trim()).filter(Boolean);
     }
     if(parts.length>=2){
-      return parts.slice(0,3).map((p,i)=>`<b>Reply ${i+1}</b>\n<code>${esc(p)}</code>`).join("\n\n");
+      return parts.slice(0,3).map((p,i)=>`<b>Reply ${i+1} — tap to copy</b>\n<pre>${esc(p)}</pre>`).join("\n");
     }
   }
-  return `<code>${esc(reply.trim())}</code>`;
+  return `<pre>${esc(reply.trim())}</pre>`;
 }
 
 function fallback(text,state){
   const t=text.toLowerCase();
-  if(t.includes("miss you")||t.includes("ignore")||t.includes("no dey reply"))
+  if(t.includes("miss you")||t.includes("ignore"))
     return "I miss you too. I am sorry I went quiet, I was just busy. I am here now, talk to me.\n---\nSorry, I was not ignoring you.\n---\nI understand how you feel. Let us talk properly now.";
   if(t.includes("price")||t.includes("how much")||t.includes("cost"))
     return "Thank you for asking. Let me send you the full details and price now.\n---\nIt is a good price, I will break it down for you.\n---\nTell me exactly what you need and I will give you the best offer.";
-  if(t.includes("angry")||t.includes("vex")||t.includes("disappoint"))
-    return "I understand, and I am sorry. It was never my intention to make you feel this way.\n---\nPlease do not be angry, let us settle this.\n---\nTell me what hurt you most, I want to fix it.";
   if(state==="chat")
     return "I hear you. Tell me more, what exactly happened? I am here, we will reason it together.";
   return "I understand you. Thank you for telling me, let us talk about it properly.\n---\nOkay, I have heard you.\n---\nI appreciate your message. Tell me more so I can reply you properly.";
+}
+
+async function tryModel(model,messages){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),8000);
+  try{
+    const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
+      method:"POST",
+      signal:controller.signal,
+      headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`,"Accept":"application/json"},
+      body:JSON.stringify({model,messages,temperature:0.7,max_tokens:300,stream:false})
+    });
+    const data=await r.json().catch(()=>({}));
+    const msg=data.choices?.[0]?.message||{};
+    const reply=(msg.content||msg.reasoning_content||"").trim();
+    if(!reply) throw new Error(model+" no reply");
+    return reply;
+  }finally{ clearTimeout(timer); }
 }
 
 async function askAI(userId,name,text,mode,state){
@@ -165,31 +182,27 @@ No numbering, no labels, no explanation.`;
   }
   const history=state==="chat"?(memory.get(userId)||[]):[];
   const messages=[{role:"system",content:system},...history,{role:"user",content:text}];
-
-  for(const model of MODELS){
-    try{
-      const controller=new AbortController();
-      const timer=setTimeout(()=>controller.abort(),9000);
-      const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
-        method:"POST",
-        signal:controller.signal,
-        headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`,"Accept":"application/json"},
-        body:JSON.stringify({model,messages,temperature:0.7,max_tokens:600,stream:false})
-      });
-      clearTimeout(timer);
-      const data=await r.json().catch(()=>({}));
-      const msg=data.choices?.[0]?.message||{};
-      const reply=(msg.content||msg.reasoning_content||"").trim();
-      if(reply){
-        if(state==="chat"){
-          history.push({role:"user",content:text},{role:"assistant",content:reply});
-          memory.set(userId,history.slice(-10));
-        }
-        return reply;
-      }
-    }catch(e){}
+  try{
+    const reply=await Promise.any(MODELS.map(m=>tryModel(m,messages)));
+    if(state==="chat"){
+      history.push({role:"user",content:text},{role:"assistant",content:reply});
+      memory.set(userId,history.slice(-10));
+    }
+    return reply;
+  }catch(e){
+    return fallback(text,state);
   }
-  return fallback(text,state);
+}
+
+function animateReading(chatId,msgId){
+  const frames=["⏳ Reading","⏳ Reading.","⏳ Reading..","⏳ Reading...","🧠 Thinking.","🧠 Thinking..","✍️ Writing reply..."];
+  let i=0;
+  const timer=setInterval(()=>{
+    i=(i+1)%frames.length;
+    tg("editMessageText",{chat_id:chatId,message_id:msgId,text:frames[i]});
+    tg("sendChatAction",{chat_id:chatId,action:"typing"});
+  },900);
+  return ()=>clearInterval(timer);
 }
 
 export default async function handler(req,res){
@@ -220,31 +233,15 @@ export default async function handler(req,res){
       }
       if(raw.startsWith("/debug")){
         const sent=await tg("sendMessage",{chat_id:chatId,text:"⏳ Checking AI..."});
+        const stop=animateReading(chatId,sent.result.message_id);
         try{
-          const controller=new AbortController();
-          const timer=setTimeout(()=>controller.abort(),9000);
-          const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{
-            method:"POST",
-            signal:controller.signal,
-            headers:{"Content-Type":"application/json","Authorization":`Bearer ${AI_KEY}`},
-            body:JSON.stringify({
-              model:"z-ai/glm-5.3-flash",
-              messages:[{role:"user",content:"Reply in English only: Hello, let us play"}],
-              max_tokens:100,stream:false
-            })
-          });
-          clearTimeout(timer);
-          const text=await r.text();
-          await tg("editMessageText",{chat_id:chatId,message_id:sent.result.message_id,text:"Status: "+r.status+"\n\n"+text.slice(0,900)});
+          const reply=await Promise.any(MODELS.map(m=>tryModel(m,[{role:"user",content:"Reply in English only: Hello, let us play"}])));
+          stop();
+          await tg("editMessageText",{chat_id:chatId,message_id:sent.result.message_id,text:"✅ AI connected:\n\n"+reply});
         }catch(e){
-          await tg("editMessageText",{chat_id:chatId,message_id:sent.result.message_id,text:"Debug error: "+e.message});
+          stop();
+          await tg("editMessageText",{chat_id:chatId,message_id:sent.result.message_id,text:"❌ All models failed: "+e.message});
         }
-        return res.status(200).json({ok:true});
-      }
-      if(raw.startsWith("/testai")){
-        const sent=await tg("sendMessage",{chat_id:chatId,text:"⏳ Testing..."});
-        const reply=await askAI(userId,name,"I miss you, why are you not replying me?","serious","reply");
-        await tg("editMessageText",{chat_id:chatId,message_id:sent.result.message_id,parse_mode:"HTML",text:"✅ Bot reply:\n\n"+formatReply(reply,"reply")});
         return res.status(200).json({ok:true});
       }
 
@@ -259,12 +256,14 @@ export default async function handler(req,res){
       else if(!text) text="Someone sent a message. Generate a reply.";
 
       await tg("sendChatAction",{chat_id:chatId,action:"typing"});
-      const sent=await tg("sendMessage",{chat_id:chatId,text:"⏳ Reading message..."});
+      const sent=await tg("sendMessage",{chat_id:chatId,text:"⏳ Reading"});
+      const stop=animateReading(chatId,sent.result.message_id);
       const reply=await askAI(userId,name,text,mode,state);
+      stop();
       const title=state==="reply"?"💬 Reply Options":state==="improve"?"✍️ Improved Reply":state==="generate"?"✨ Generated Message":"🧠 ReplyNest";
       await tg("editMessageText",{
         chat_id:chatId,message_id:sent.result.message_id,parse_mode:"HTML",
-        text:"<b>"+title+"</b>\nMode: "+(mode==="serious"?"Serious Human":mode)+"\n\n"+formatReply(reply,state)+"\n\nTap any reply to copy it.",
+        text:"<b>"+title+"</b>\nMode: "+(mode==="serious"?"Serious Human":mode)+"\n\n"+formatReply(reply,state)+"\nTap any reply to copy it.",
         reply_markup:{inline_keyboard:[
           [{text:"💬 Reply",callback_data:"state:reply"},{text:"✨ Generate",callback_data:"state:generate"}],
           [{text:"🏠 Home",callback_data:"home"},{text:"🎭 Mode",callback_data:"modes"}]
