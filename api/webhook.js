@@ -2,7 +2,6 @@ const BOT_TOKEN=process.env.BOT_TOKEN;
 const KEY=process.env.NVIDIA_API_KEY;
 const TG=`https://api.telegram.org/bot${BOT_TOKEN}`;
 const CH=["@Homeofsocialexclusivetools","@homeofsocialbackup","@anointedhubbots"];
-const MODELS=["meta/llama-4-maverick-17b-128e-instruct","meta/llama-4-scout-17b-16e-instruct","meta/llama-3.3-70b-instruct","qwen/qwen3.5-122b-a10b","deepseek-ai/deepseek-v4-flash"];
 const LINE="━━━━━━━━━━━━━━━━━━━━";
 const mode={},state={},box={},refs={},by={};
 let lastErr="",lastModel="";
@@ -43,27 +42,33 @@ for(const c of CH){try{const r=await tg("getChatMember",{chat_id:c,user_id:id});
 return true;
 }
 async function alive(){
-try{
 const r=await fetch("https://integrate.api.nvidia.com/v1/models",{headers:{Authorization:"Bearer "+KEY}});
-const d=await r.json();const ids=(d.data||[]).map(x=>x.id);
-const p=MODELS.filter(m=>ids.includes(m));
-return p.length?p:MODELS;
-}catch(e){return MODELS;}
+const d=await r.json().catch(()=>({}));
+if(!r.ok){lastErr="models "+r.status;return[];}
+return (d.data||[]).map(x=>x.id).filter(id=>{
+const s=id.toLowerCase();
+return /(llama|qwen|deepseek|mistral|gemma|nemotron|phi|glm)/.test(s)&&!/(guard|safety|embed|rerank|vision|ocr|speech|audio|image|coder|code|reward|jailbreak|r1|qwq|thinking|reasoning|distill)/.test(s);
+}).slice(0,25);
 }
 async function one(model,prompt,m){
-const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
+const c=new AbortController(),t=setTimeout(()=>c.abort(),7000);
 try{
 const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{method:"POST",signal:c.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+KEY},body:JSON.stringify({model,messages:[{role:"system",content:"You are ReplyNest by AnointedHub. Do NOT chat. ONLY write a message user can copy and send. Mode: "+m+". Output ONLY the message in good English. 2 to 5 lines. Never mention AI."},{role:"user",content:prompt}],temperature:.7,max_tokens:300})});
 clearTimeout(t);const d=await r.json().catch(()=>({}));
 if(!r.ok){lastErr=model+" "+r.status;throw 0;}
 let x=d?.choices?.[0]?.message?.content?.trim();if(!x)throw 0;
-lastModel=model;return x.replace(/^["']|["']$/g,"");
+x=x.split("</think>").pop().trim();lastModel=model;
+return x.replace(/^["']|["']$/g,"");
 }catch(e){clearTimeout(t);throw e;}
 }
 async function ai(prompt,m){
 if(!KEY){lastErr="NVIDIA_API_KEY missing";return null;}
 const models=await alive();
-try{return await Promise.any(models.map(x=>one(x,prompt,m)));}catch(e){return null;}
+lastErr="Tried "+models.length+": "+models.join(", ");
+for(let i=0;i<models.length;i+=5){
+try{return await Promise.any(models.slice(i,i+5).map(x=>one(x,prompt,m)));}catch(e){}
+}
+return null;
 }
 
 module.exports=async(req,res)=>{
@@ -74,7 +79,7 @@ if(u.callback_query){
 const cb=u.callback_query,chat=cb.message.chat.id,id=cb.from.id,mid=cb.message.message_id,d=cb.data;box[id]=mid;
 await tg("answerCallbackQuery",{callback_query_id:cb.id});
 if(d!=="joined"&&!(await joined(id))){await edit(chat,id,T.join,joinKb(),mid);return res.json({ok:true});}
-if(d==="joined")await edit(chat,id,await joined(id)?T.menu(mode[id]||"Serious Human"):T.join,await joined(id)?main():joinKb(),mid);
+if(d==="joined"){const j=await joined(id);await edit(chat,id,j?T.menu(mode[id]||"Serious Human"):T.join,j?main():joinKb(),mid);}
 else if(d.startsWith("mode_")){mode[id]=d.slice(5);state[id]="reply";await edit(chat,id,`<b>✅ MODE CHANGED</b>\n${LINE}\n\n<blockquote><b>🎭 New Mode:</b> ${esc(mode[id])}</blockquote>\n\nNow tell me the situation.`,back(),mid);}
 else if(d==="mode")await edit(chat,id,T.mode,modes(),mid);
 else if(d==="refer")await edit(chat,id,refer(id),back(),mid);
@@ -88,7 +93,7 @@ const chat=msg.chat.id,id=msg.from.id,text=msg.text.trim();
 if(text.startsWith("/start ref_")){const r=text.slice(11);if(r&&r!=id&&!by[id]){by[id]=r;refs[r]=(refs[r]||0)+1;}}
 if(text==="/testai"){
 const out=await ai("Write an apology to my girlfriend for not calling yesterday","Serious Human");
-await send(chat,id,out?`<b>✅ AI IS WORKING</b>\n${LINE}\n\n<blockquote><code>${esc(out)}</code></blockquote>\n\n<blockquote><b>Model:</b> ${esc(lastModel)}</blockquote>`:`<b>❌ AI FAILED</b>\n${LINE}\n\n<blockquote><b>Error:</b> ${esc(lastErr)}</blockquote>`,main());
+await send(chat,id,out?`<b>✅ AI IS WORKING</b>\n${LINE}\n\n<blockquote><code>${esc(out)}</code></blockquote>\n\n<blockquote><b>Model:</b> ${esc(lastModel)}</blockquote>`:`<b>❌ AI FAILED</b>\n${LINE}\n\n<blockquote>${esc(lastErr)}</blockquote>`,main());
 return res.json({ok:true});
 }
 if(!(await joined(id))){await send(chat,id,T.join,joinKb());return res.json({ok:true});}
