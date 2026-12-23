@@ -1,178 +1,107 @@
-const BOT_TOKEN = process.env.BOT_TOKEN;
-const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY || process.env.NVIDIA_KEY || process.env.API_KEY;
-const TG = `https://api.telegram.org/bot${BOT_TOKEN}`;
-const BOT_USERNAME = "AnointedhubReplyNestBot";
-const FORCE_CHANNELS = ["@Homeofsocialexclusivetools","@homeofsocialbackup","@anointedhubbots"];
-const MODELS = ["meta/llama-3.1-8b-instruct","meta/llama-3.1-70b-instruct","mistralai/mistral-7b-instruct-v0.3"];
+const BOT_TOKEN=process.env.BOT_TOKEN;
+const KEY=process.env.NVIDIA_API_KEY;
+const TG=`https://api.telegram.org/bot${BOT_TOKEN}`;
+const CH=["@Homeofsocialexclusivetools","@homeofsocialbackup","@anointedhubbots"];
+const MODELS=["meta/llama-4-maverick-17b-128e-instruct","meta/llama-4-scout-17b-16e-instruct","meta/llama-3.3-70b-instruct","qwen/qwen3.5-122b-a10b","deepseek-ai/deepseek-v4-flash"];
+const LINE="━━━━━━━━━━━━━━━━━━━━";
+const mode={},state={},box={},refs={},by={};
+let lastErr="",lastModel="";
 
-const userMode = global.userMode || (global.userMode={});
-const userState = global.userState || (global.userState={});
-const userMsgId = global.userMsgId || (global.userMsgId={});
-const referrals = global.referrals || (global.referrals={});
-const referredBy = global.referredBy || (global.referredBy={});
+async function tg(m,b){const r=await fetch(`${TG}/${m}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});return r.json();}
+const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const kb=a=>({inline_keyboard:a});
+const main=()=>kb([[{text:"✍️ Reply",callback_data:"reply"},{text:"✨ Improve",callback_data:"improve"}],[{text:"💬 Generate",callback_data:"generate"},{text:"🎭 Mode",callback_data:"mode"}],[{text:"👥 Refer",callback_data:"refer"},{text:"❓ Help",callback_data:"help"}]]);
+const back=()=>kb([[{text:"🎭 Mode",callback_data:"mode"},{text:"👥 Refer",callback_data:"refer"}],[{text:"🔙 Menu",callback_data:"back"}]]);
+const modes=()=>kb([[{text:"🧑 Serious",callback_data:"mode_Serious Human"},{text:"❤️ Romantic",callback_data:"mode_Romantic"}],[{text:"😂 Funny",callback_data:"mode_Funny"},{text:"💼 Business",callback_data:"mode_Professional"}],[{text:"🙏 Apology",callback_data:"mode_Apology"},{text:"🔥 Savage",callback_data:"mode_Savage"}],[{text:"🔙 Menu",callback_data:"back"}]]);
+const result=()=>kb([[{text:"🔄 Another",callback_data:"reply"},{text:"✨ Improve",callback_data:"improve"}],[{text:"🎭 Mode",callback_data:"mode"},{text:"👥 Refer",callback_data:"refer"}],[{text:"🏠 Menu",callback_data:"back"}]]);
+const joinKb=()=>kb([[{text:"📢 Channel 1",url:"https://t.me/Homeofsocialexclusivetools"},{text:"📢 Channel 2",url:"https://t.me/homeofsocialbackup"}],[{text:"📢 Channel 3",url:"https://t.me/anointedhubbots"},{text:"✅ Joined",callback_data:"joined"}]]);
 
-async function tg(m,b){ const r=await fetch(`${TG}/${m}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}); return r.json(); }
-function esc(t){ return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
-
-function mainKeyboard(){
-  return {inline_keyboard:[
-    [{text:"✍️ Generate Reply",callback_data:"reply"},{text:"✨ Improve Message",callback_data:"improve"}],
-    [{text:"💬 Generate Message",callback_data:"generate"},{text:"🎭 Change Mode",callback_data:"mode"}],
-    [{text:"👥 Refer & Earn",callback_data:"refer"},{text:"❓ Help",callback_data:"help"}]
-  ]};
-}
-function backKeyboard(){
-  return {inline_keyboard:[
-    [{text:"🎭 Change Mode",callback_data:"mode"},{text:"👥 Refer & Earn",callback_data:"refer"}],
-    [{text:"🔙 Back To Menu",callback_data:"back"}]
-  ]};
-}
-function modeKeyboard(){
-  return {inline_keyboard:[
-    [{text:"🧑 Serious Human",callback_data:"mode_Serious Human"},{text:"❤️ Romantic",callback_data:"mode_Romantic"}],
-    [{text:"😂 Funny",callback_data:"mode_Funny"},{text:"💼 Professional",callback_data:"mode_Professional"}],
-    [{text:"🙏 Apology",callback_data:"mode_Apology"},{text:"🔥 Savage",callback_data:"mode_Savage"}],
-    [{text:"🔙 Back To Menu",callback_data:"back"}]
-  ]};
-}
-function resultKeyboard(){
-  return {inline_keyboard:[
-    [{text:"🔄 Generate Another",callback_data:"reply"},{text:"✨ Improve It",callback_data:"improve"}],
-    [{text:"🎭 Change Mode",callback_data:"mode"},{text:"👥 Refer & Earn",callback_data:"refer"}],
-    [{text:"🏠 Main Menu",callback_data:"back"}]
-  ]};
-}
-
-const TEXTS={
-  menu:(mode)=>`<b>🤖 Welcome to ReplyNest</b>\n\nI will write the perfect message for you to <b>copy and send</b>.\n\n<b>🎭 Current Mode:</b> ${esc(mode)}\n\n👇 <b>Choose what you want to do:</b>`,
-  reply:`<b>✍️ Generate Reply</b>\n\nTell me the situation.\nWho are you replying to, and what happened?\n\n<i>Example: My girlfriend is angry because I didn't call her yesterday</i>`,
-  improve:`<b>✨ Improve My Message</b>\n\nSend the message you want me to improve.\nI will rewrite it to sound better, mature, and clear.`,
-  generate:`<b>💬 Generate Message To Send</b>\n\nWhat message do you want to send?\nExplain the situation clearly.\n\n<i>Example: I want to ask my boss for a salary increase</i>`,
-  mode:`<b>🎭 Change Mode</b>\n\nChoose the style you want for your message:`,
-  help:`<b>❓ How To Use ReplyNest</b>\n\n<b>1.</b> Press <b>Generate Reply</b>\n<b>2.</b> Explain what happened\n<b>3.</b> Copy the message in the quote\n<b>4.</b> Send it to the person\n\nSimple and fast. ✅`,
-  join:`<b>🔒 Join Required</b>\n\nPlease join all the channels below first, then press <b>I Have Joined</b>.`
+const T={
+menu:m=>`<b>🤖 REPLYNEST</b>\n${LINE}\n\n<b>Premium Message Writer</b> ✨\n\nI will write the perfect message\nfor you to <b>copy and send</b>.\n\n<blockquote><b>🎭 Mode:</b> ${esc(m)}\n<b>⚡ Status:</b> Ready</blockquote>\n\n👇 <b>Choose an option below:</b>`,
+reply:`<b>✍️ GENERATE REPLY</b>\n${LINE}\n\nTell me the situation clearly.\nWho are you replying to,\nand what happened?\n\n<blockquote><i>Example: My girlfriend is angry because I didn't call her yesterday</i></blockquote>`,
+improve:`<b>✨ IMPROVE MESSAGE</b>\n${LINE}\n\nSend the message you want\nme to improve for you.\n\n<blockquote>I will rewrite it to sound better, mature, and clear.</blockquote>`,
+generate:`<b>💬 GENERATE MESSAGE</b>\n${LINE}\n\nWhat message do you want\nto send to the person?\nExplain the situation clearly.\n\n<blockquote><i>Example: I want to ask my boss for a salary increase</i></blockquote>`,
+mode:`<b>🎭 CHANGE MODE</b>\n${LINE}\n\nChoose the style you want\nfor your message below:\n\n<blockquote>Serious Human is the default premium mode.</blockquote>`,
+help:`<b>❓ HOW TO USE</b>\n${LINE}\n\n<b>1.</b> Press <b>✍️ Reply</b>\n<b>2.</b> Explain what happened\n<b>3.</b> Copy the quoted message\n<b>4.</b> Send it to the person\n\n<blockquote>Simple, fast, and premium. ✅</blockquote>`,
+join:`<b>🔒 JOIN REQUIRED</b>\n${LINE}\n\nPlease join all the channels\nbelow first to continue.\n\n<blockquote>After joining, press ✅ Joined</blockquote>`
 };
-function referText(userId){
-  const count = referrals[userId]||0;
-  const link = `https://t.me/${BOT_USERNAME}?start=ref_${userId}`;
-  return `<b>👥 Refer & Earn</b>\n\nInvite your friends to ReplyNest and earn more free replies.\n\n<b>👤 Your Referrals:</b> ${count}\n<b>🎁 Reward:</b> Refer 3 friends = more free chatting\n\n<b>🔗 Your Referral Link:</b>\n<blockquote><code>${link}</code></blockquote>\n\nTap the link to copy and share it.`;
-}
+const refer=id=>`<b>👥 REFER &amp; EARN</b>\n${LINE}\n\nInvite friends and earn\nmore free replies.\n\n<blockquote><b>👤 Referrals:</b> ${refs[id]||0}\n<b>🎁 Reward:</b> Refer 3 = more free chat</blockquote>\n\n<b>🔗 Your Link:</b>\n<blockquote><code>https://t.me/AnointedhubReplyNestBot?start=ref_${id}</code></blockquote>`;
 
-// Edit same box - for button clicks only
-async function editBox(chatId,userId,text,keyboard,messageId){
-  const mid = messageId||userMsgId[userId];
-  if(mid){
-    const res = await tg("editMessageText",{chat_id:chatId,message_id:mid,text,parse_mode:"HTML",reply_markup:keyboard});
-    if(res.ok){ userMsgId[userId]=mid; return mid; }
-  }
-  return sendNewBox(chatId,userId,text,keyboard);
+async function edit(chat,id,text,keyboard,mid){
+mid=mid||box[id];
+if(mid){const r=await tg("editMessageText",{chat_id:chat,message_id:mid,text,parse_mode:"HTML",reply_markup:keyboard});if(r.ok){box[id]=mid;return mid;}}
+return send(chat,id,text,keyboard);
 }
-// Send NEW box under user chat - for replies
-async function sendNewBox(chatId,userId,text,keyboard){
-  if(userMsgId[userId]){ try{ await tg("deleteMessage",{chat_id:chatId,message_id:userMsgId[userId]}); }catch(e){} }
-  const res = await tg("sendMessage",{chat_id:chatId,text,parse_mode:"HTML",reply_markup:keyboard});
-  if(res.ok) userMsgId[userId]=res.result.message_id;
-  return userMsgId[userId];
+async function send(chat,id,text,keyboard){
+if(box[id])try{await tg("deleteMessage",{chat_id:chat,message_id:box[id]});}catch(e){}
+const r=await tg("sendMessage",{chat_id:chat,text,parse_mode:"HTML",reply_markup:keyboard});
+if(r.ok)box[id]=r.result.message_id;
+return box[id];
 }
-
-async function checkJoin(userId){
-  for(const ch of FORCE_CHANNELS){
-    try{ const r=await tg("getChatMember",{chat_id:ch,user_id:userId}); if(!["member","administrator","creator"].includes(r?.result?.status)) return false; }
-    catch(e){ return false; }
-  } return true;
+async function joined(id){
+for(const c of CH){try{const r=await tg("getChatMember",{chat_id:c,user_id:id});if(!["member","administrator","creator"].includes(r?.result?.status))return false;}catch(e){return false;}}
+return true;
 }
-async function sendJoin(chatId,userId,messageId){
-  await editBox(chatId,userId,TEXTS.join,{inline_keyboard:[
-    [{text:"📢 Join Channel 1",url:"https://t.me/Homeofsocialexclusivetools"}],
-    [{text:"📢 Join Channel 2",url:"https://t.me/homeofsocialbackup"}],
-    [{text:"📢 Join Channel 3",url:"https://t.me/anointedhubbots"}],
-    [{text:"✅ I Have Joined",callback_data:"joined"}]
-  ]},messageId);
+async function alive(){
+try{
+const r=await fetch("https://integrate.api.nvidia.com/v1/models",{headers:{Authorization:"Bearer "+KEY}});
+const d=await r.json();const ids=(d.data||[]).map(x=>x.id);
+const p=MODELS.filter(m=>ids.includes(m));
+return p.length?p:MODELS;
+}catch(e){return MODELS;}
 }
-
-let lastError="";
-async function askOne(model,prompt,mode){
-  const system=`You are ReplyNest, created by AnointedHub. You do NOT chat. You ONLY write a message the user can copy and send. Mode: ${mode}. Output ONLY the message in good English. No explanation. 2 to 5 lines. Never mention AI.`;
-  const c=new AbortController(); const t=setTimeout(()=>c.abort(),8000);
-  try{
-    const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{method:"POST",signal:c.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+NVIDIA_API_KEY},body:JSON.stringify({model,messages:[{role:"system",content:system},{role:"user",content:prompt}],temperature:0.7,max_tokens:300})});
-    clearTimeout(t);
-    const data=await r.json().catch(()=>({}));
-    if(!r.ok){ lastError=model+" "+r.status+" "+JSON.stringify(data).slice(0,200); throw new Error(lastError); }
-    const text=data?.choices?.[0]?.message?.content?.trim();
-    if(!text) throw new Error("empty");
-    return text.replace(/^["']|["']$/g,"");
-  }catch(e){ clearTimeout(t); lastError=String(e.message||e); throw e; }
+async function one(model,prompt,m){
+const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
+try{
+const r=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{method:"POST",signal:c.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+KEY},body:JSON.stringify({model,messages:[{role:"system",content:"You are ReplyNest by AnointedHub. Do NOT chat. ONLY write a message user can copy and send. Mode: "+m+". Output ONLY the message in good English. 2 to 5 lines. Never mention AI."},{role:"user",content:prompt}],temperature:.7,max_tokens:300})});
+clearTimeout(t);const d=await r.json().catch(()=>({}));
+if(!r.ok){lastErr=model+" "+r.status;throw 0;}
+let x=d?.choices?.[0]?.message?.content?.trim();if(!x)throw 0;
+lastModel=model;return x.replace(/^["']|["']$/g,"");
+}catch(e){clearTimeout(t);throw e;}
 }
-async function askAI(prompt,mode){
-  if(!NVIDIA_API_KEY){ lastError="NVIDIA_API_KEY is missing in Vercel"; return null; }
-  try{ return await Promise.any(MODELS.map(m=>askOne(m,prompt,mode))); }catch(e){ return null; }
+async function ai(prompt,m){
+if(!KEY){lastErr="NVIDIA_API_KEY missing";return null;}
+const models=await alive();
+try{return await Promise.any(models.map(x=>one(x,prompt,m)));}catch(e){return null;}
 }
 
 module.exports=async(req,res)=>{
-  if(req.method!=="POST") return res.status(200).send("ReplyNest is live");
-  const update=req.body||{};
-  try{
-    if(update.callback_query){
-      const cb=update.callback_query, chatId=cb.message.chat.id, userId=cb.from.id, messageId=cb.message.message_id, data=cb.data;
-      userMsgId[userId]=messageId;
-      await tg("answerCallbackQuery",{callback_query_id:cb.id});
-      if(data==="joined"){
-        if(await checkJoin(userId)) await editBox(chatId,userId,TEXTS.menu(userMode[userId]||"Serious Human"),mainKeyboard(),messageId);
-        else await sendJoin(chatId,userId,messageId);
-        return res.status(200).json({ok:true});
-      }
-      if(!(await checkJoin(userId))){ await sendJoin(chatId,userId,messageId); return res.status(200).json({ok:true}); }
-      if(data.startsWith("mode_")){
-        userMode[userId]=data.replace("mode_",""); userState[userId]="reply";
-        await editBox(chatId,userId,`<b>✅ Mode Changed</b>\n\n<b>🎭 New Mode:</b> ${esc(userMode[userId])}\n\nNow tell me the situation.`,backKeyboard(),messageId);
-      }else if(data==="mode") await editBox(chatId,userId,TEXTS.mode,modeKeyboard(),messageId);
-      else if(data==="refer") await editBox(chatId,userId,referText(userId),backKeyboard(),messageId);
-      else if(data==="back") await editBox(chatId,userId,TEXTS.menu(userMode[userId]||"Serious Human"),mainKeyboard(),messageId);
-      else if(data==="help") await editBox(chatId,userId,TEXTS.help,backKeyboard(),messageId);
-      else{ userState[userId]=data; await editBox(chatId,userId,TEXTS[data]||TEXTS.reply,backKeyboard(),messageId); }
-      return res.status(200).json({ok:true});
-    }
-
-    const msg=update.message;
-    if(!msg||!msg.text) return res.status(200).json({ok:true});
-    const chatId=msg.chat.id, userId=msg.from.id, text=msg.text.trim();
-
-    if(text.startsWith("/start ref_")){
-      const refId=text.replace("/start ref_","").trim();
-      if(refId && refId!=String(userId) && !referredBy[userId]){ referredBy[userId]=refId; referrals[refId]=(referrals[refId]||0)+1; }
-    }
-
-    if(text==="/testai"){
-      const out=await askAI("Write an apology to my girlfriend for not calling yesterday","Serious Human");
-      await sendNewBox(chatId,userId,out?`<b>✅ AI Is Working</b>\n\n<blockquote><code>${esc(out)}</code></blockquote>`:`<b>❌ AI Failed</b>\n\n<b>Error:</b>\n<blockquote>${esc(lastError||"Unknown")}</blockquote>`,mainKeyboard());
-      return res.status(200).json({ok:true});
-    }
-
-    if(!(await checkJoin(userId))){ await sendNewBox(chatId,userId,TEXTS.join,{inline_keyboard:[[{text:"📢 Join Channel 1",url:"https://t.me/Homeofsocialexclusivetools"}],[{text:"📢 Join Channel 2",url:"https://t.me/homeofsocialbackup"}],[{text:"📢 Join Channel 3",url:"https://t.me/anointedhubbots"}],[{text:"✅ I Have Joined",callback_data:"joined"}]]}); return res.status(200).json({ok:true}); }
-
-    if(text.startsWith("/start")||["/reply","/generate","/chat"].includes(text)){
-      userState[userId]="reply";
-      await sendNewBox(chatId,userId,TEXTS.menu(userMode[userId]||"Serious Human"),mainKeyboard());
-      return res.status(200).json({ok:true});
-    }
-    if(text==="/refer"){ await sendNewBox(chatId,userId,referText(userId),backKeyboard()); return res.status(200).json({ok:true}); }
-    if(text==="/improve"){ userState[userId]="improve"; await sendNewBox(chatId,userId,TEXTS.improve,backKeyboard()); return res.status(200).json({ok:true}); }
-    if(text==="/mode"){ await sendNewBox(chatId,userId,TEXTS.mode,modeKeyboard()); return res.status(200).json({ok:true}); }
-    if(text==="/help"){ await sendNewBox(chatId,userId,TEXTS.help,backKeyboard()); return res.status(200).json({ok:true}); }
-
-    // REPLY UNDER USER CHAT: delete old box, send new loading box below, then edit THAT box to result
-    const loadingId = await sendNewBox(chatId,userId,`<b>⏳ Writing your message...</b>\n\nPlease wait a second.`,{inline_keyboard:[]});
-    const state=userState[userId]||"reply", mode=userMode[userId]||"Serious Human";
-    const prompt=state==="improve"?"Improve this message. Output only the improved message:\n\n"+text:"Situation: "+text+"\n\nWrite the exact message the user should send.";
-    const out=await askAI(prompt,mode);
-
-    if(!out){
-      await editBox(chatId,userId,`<b>⚠️ Please Try Again</b>\n\nSend the situation again, I will write it for you.`,resultKeyboard(),loadingId);
-      return res.status(200).json({ok:true});
-    }
-    await editBox(chatId,userId,`<b>✅ Your Message Is Ready</b>\n\n👇 <b>Tap the quote to copy:</b>\n\n<blockquote><code>${esc(out)}</code></blockquote>\n\n<b>🎭 Mode:</b> ${esc(mode)}`,resultKeyboard(),loadingId);
-
-  }catch(e){ console.log(e); }
-  return res.status(200).json({ok:true});
+if(req.method!=="POST")return res.send("ReplyNest is live");
+const u=req.body||{};
+try{
+if(u.callback_query){
+const cb=u.callback_query,chat=cb.message.chat.id,id=cb.from.id,mid=cb.message.message_id,d=cb.data;box[id]=mid;
+await tg("answerCallbackQuery",{callback_query_id:cb.id});
+if(d!=="joined"&&!(await joined(id))){await edit(chat,id,T.join,joinKb(),mid);return res.json({ok:true});}
+if(d==="joined")await edit(chat,id,await joined(id)?T.menu(mode[id]||"Serious Human"):T.join,await joined(id)?main():joinKb(),mid);
+else if(d.startsWith("mode_")){mode[id]=d.slice(5);state[id]="reply";await edit(chat,id,`<b>✅ MODE CHANGED</b>\n${LINE}\n\n<blockquote><b>🎭 New Mode:</b> ${esc(mode[id])}</blockquote>\n\nNow tell me the situation.`,back(),mid);}
+else if(d==="mode")await edit(chat,id,T.mode,modes(),mid);
+else if(d==="refer")await edit(chat,id,refer(id),back(),mid);
+else if(d==="back")await edit(chat,id,T.menu(mode[id]||"Serious Human"),main(),mid);
+else if(d==="help")await edit(chat,id,T.help,back(),mid);
+else{state[id]=d;await edit(chat,id,T[d]||T.reply,back(),mid);}
+return res.json({ok:true});
+}
+const msg=u.message;if(!msg?.text)return res.json({ok:true});
+const chat=msg.chat.id,id=msg.from.id,text=msg.text.trim();
+if(text.startsWith("/start ref_")){const r=text.slice(11);if(r&&r!=id&&!by[id]){by[id]=r;refs[r]=(refs[r]||0)+1;}}
+if(text==="/testai"){
+const out=await ai("Write an apology to my girlfriend for not calling yesterday","Serious Human");
+await send(chat,id,out?`<b>✅ AI IS WORKING</b>\n${LINE}\n\n<blockquote><code>${esc(out)}</code></blockquote>\n\n<blockquote><b>Model:</b> ${esc(lastModel)}</blockquote>`:`<b>❌ AI FAILED</b>\n${LINE}\n\n<blockquote><b>Error:</b> ${esc(lastErr)}</blockquote>`,main());
+return res.json({ok:true});
+}
+if(!(await joined(id))){await send(chat,id,T.join,joinKb());return res.json({ok:true});}
+if(text.startsWith("/start")||["/reply","/generate","/chat"].includes(text)){state[id]="reply";await send(chat,id,T.menu(mode[id]||"Serious Human"),main());return res.json({ok:true});}
+if(text==="/refer"){await send(chat,id,refer(id),back());return res.json({ok:true});}
+if(text==="/improve"){state[id]="improve";await send(chat,id,T.improve,back());return res.json({ok:true});}
+if(text==="/mode"){await send(chat,id,T.mode,modes());return res.json({ok:true});}
+if(text==="/help"){await send(chat,id,T.help,back());return res.json({ok:true});}
+const load=await send(chat,id,`<b>⏳ WRITING...</b>\n${LINE}\n\n<blockquote>Please wait, I am writing your premium message.</blockquote>`,kb([]));
+const m=mode[id]||"Serious Human";
+const prompt=state[id]==="improve"?"Improve this message. Output only it:\n\n"+text:"Situation: "+text+"\nWrite the exact message user should send.";
+const out=await ai(prompt,m);
+await edit(chat,id,out?`<b>✅ MESSAGE READY</b>\n${LINE}\n\n👇 <b>Tap quote to copy:</b>\n\n<blockquote><code>${esc(out)}</code></blockquote>\n\n<blockquote><b>🎭 Mode:</b> ${esc(m)}</blockquote>`:`<b>⚠️ PLEASE TRY AGAIN</b>\n${LINE}\n\n<blockquote>Send the situation again.</blockquote>`,result(),load);
+}catch(e){console.log(e);}
+return res.json({ok:true});
 };
