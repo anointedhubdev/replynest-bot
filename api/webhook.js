@@ -1,355 +1,234 @@
-const TOKEN = process.env.BOT_TOKEN;
-const AI_KEY = process.env.NVIDIA_API_KEY;
-const API = "https://api.telegram.org/bot" + TOKEN;
-const MODEL = "thinkingmachines/inkling-2-mini";
-export const maxDuration = 60;
+const BOT_TOKEN = process.env.BOT_TOKEN;
+const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY;
+const TG = `https://api.telegram.org/bot${BOT_TOKEN}`;
 
-const scriptMemory = new Map();
-const lastRequest = new Map();
-const userMode = new Map();
-const userState = new Map();
-const verified = new Set();
-
-const CHANNELS = [
-  ["@Homeofsocialexclusivetools","https://t.me/Homeofsocialexclusivetools"],
-  ["@homeofsocialbackup","https://t.me/homeofsocialbackup"],
-  ["@anointedhubbots","https://t.me/anointedhubbots"]
+const FORCE_CHANNELS = [
+  "@Homeofsocialexclusivetools",
+  "@homeofsocialbackup",
+  "@anointedhubbots"
 ];
 
-const MODES = {
-  serious:"Serious Human, mature, calm, natural, English, max one emoji.",
-  funny:"Funny and playful, English.",
-  pidgin:"Nigerian Pidgin, natural and respectful.",
-  business:"Business minded, English, clear next step.",
-  motivational:"Motivational, English, strong.",
-  romantic:"Romantic, English, sweet and soft.",
-  savage:"Savage, English, sharp humour, no hate.",
-  professional:"Professional, formal clean English."
-};
+const MODELS = [
+  "meta/llama-3.1-8b-instruct",
+  "google/gemma-2-9b-it",
+  "mistralai/mistral-7b-instruct-v0.3",
+  "meta/llama-3.1-70b-instruct"
+];
+
+const userMode = global.userMode || (global.userMode = {});
+const userState = global.userState || (global.userState = {});
 
 async function tg(method, body) {
-  try {
-    const r = await fetch(API + "/" + method, {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(body)
-    });
-    return await r.json();
-  } catch(e) { return {ok:false}; }
+  const r = await fetch(`${TG}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  return r.json();
 }
 
-async function isJoined(userId) {
-  if (verified.has(userId)) return true;
-  for (const ch of CHANNELS) {
-    const r = await tg("getChatMember", {chat_id:ch[0], user_id:userId});
-    const s = r.result && r.result.status;
-    if (s !== "member" && s !== "administrator" && s !== "creator") return false;
+function mainKeyboard() {
+  return {
+    inline_keyboard: [
+      [{ text: "Generate Reply", callback_data: "reply" }],
+      [{ text: "Improve My Message", callback_data: "improve" }],
+      [{ text: "Generate Message To Send", callback_data: "generate" }],
+      [{ text: "Change Mode", callback_data: "mode" }],
+      [{ text: "Help", callback_data: "help" }],
+      [{ text: "Support", url: "https://t.me/anointedhubbot" }]
+    ]
+  };
+}
+
+function modeKeyboard() {
+  return {
+    inline_keyboard: [
+      [{ text: "Serious Human", callback_data: "mode_serious" }],
+      [{ text: "Romantic", callback_data: "mode_romantic" }],
+      [{ text: "Funny", callback_data: "mode_funny" }],
+      [{ text: "Professional", callback_data: "mode_professional" }],
+      [{ text: "Apology", callback_data: "mode_apology" }],
+      [{ text: "Back", callback_data: "back" }]
+    ]
+  };
+}
+
+async function checkJoin(userId) {
+  for (const ch of FORCE_CHANNELS) {
+    try {
+      const res = await tg("getChatMember", { chat_id: ch, user_id: userId });
+      const status = res?.result?.status;
+      if (!["member", "administrator", "creator"].includes(status)) return false;
+    } catch { return false; }
   }
-  verified.add(userId);
   return true;
 }
 
-const HOME = {inline_keyboard:[
-  [{text:"💬 Reply Their Message", callback_data:"state:reply"}],
-  [{text:"🎬 Generate Script", callback_data:"state:script"}],
-  [{text:"✍️ Improve My Message", callback_data:"state:improve"}],
-  [{text:"🎭 Mode", callback_data:"modes"}, {text:"ℹ️ Help", callback_data:"help"}]
-]};
-
-async function show(chatId, msgId, text, buttons) {
-  const body = {chat_id:chatId, text:text, reply_markup:buttons};
-  if (msgId) return tg("editMessageText", {...body, message_id:msgId});
-  return tg("sendMessage", body);
-}
-
-function homeText(chatId, name) {
-  const mode = userMode.get(chatId) || "serious";
-  return "𝗥𝗘𝗣𝗟𝗬𝗡𝗘𝗦𝗧 𝗕𝗢𝗧\n\nHello " + name + ", welcome.\n\nI generate messages you\ncan copy and send to anyone.\n\nPaste their message, I generate\nreplies to send back.\n\nTell me your situation, I generate\na script to send the person.\n\nMode: " + (mode === "serious" ? "SERIOUS HUMAN" : mode.toUpperCase()) + "\n\nChoose what you want to do:";
-}
-
-async function forceJoin(chatId, msgId) {
-  return show(chatId, msgId,
-    "𝗥𝗘𝗣𝗟𝗬𝗡𝗘𝗦𝗧 𝗕𝗢𝗧\n\nBefore we continue, please join\nmy channels first, then press\nVerify to unlock ReplyNest.",
-    {inline_keyboard:[
-      [{text:"Channel 1", url:CHANNELS[0][1]}, {text:"Channel 2", url:CHANNELS[1][1]}],
-      [{text:"Channel 3", url:CHANNELS[2][1]}, {text:"✅ Verify", callback_data:"verify"}]
-    ]});
-}
-
-async function modesMenu(chatId, msgId) {
-  return show(chatId, msgId,
-    "🎭 Choose mode\n\nSerious Human is the default.\nMode affects every generated message.",
-    {inline_keyboard:[
-      [{text:"🧠 Serious", callback_data:"mode:serious"}, {text:"😂 Funny", callback_data:"mode:funny"}],
-      [{text:"🇳🇬 Pidgin", callback_data:"mode:pidgin"}, {text:"💼 Business", callback_data:"mode:business"}],
-      [{text:"🔥 Motivate", callback_data:"mode:motivational"}, {text:"❤️ Romantic", callback_data:"mode:romantic"}],
-      [{text:"😈 Savage", callback_data:"mode:savage"}, {text:"👔 Pro", callback_data:"mode:professional"}],
-      [{text:"🏠 Home", callback_data:"home"}]
-    ]});
-}
-
-async function setState(chatId, msgId, state) {
-  userState.set(chatId, state);
-  if (state === "script") scriptMemory.set(chatId, []);
-  const prompts = {
-    reply:"💬 Reply Their Message\n\nPaste the message someone\nsent you, exactly as it is.\n\nI will generate 3 replies\nyou can copy and send back.",
-    script:"🎬 Generate Script\n\nTell me the situation:\nwho you want to message,\nwhat happened, and what\nyou want to achieve.\n\nExample: Generate message to\nmy client who owes me 50k\nsince last week.",
-    improve:"✍️ Improve My Message\n\nWrite your rough message here.\n\nI will rewrite it better\nfor you to copy and send."
-  };
-  return show(chatId, msgId, prompts[state],
-    {inline_keyboard:[[{text:"🏠 Home", callback_data:"home"}]]});
-}
-
-function esc(s) {
-  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-}
-
-function formatParts(reply, labels) {
-  let parts = reply.split(/\n---\n/).map(p => p.trim()).filter(Boolean);
-  if (parts.length < 2) return "<pre>" + esc(reply.trim()) + "</pre>";
-  return parts.slice(0, labels.length)
-    .map((p,i) => "<b>" + labels[i] + " — tap to copy</b>\n<pre>" + esc(p) + "</pre>")
-    .join("\n");
-}
-
-async function tryAI(messages) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25000);
-  try {
-    const r = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
-      method:"POST",
-      signal:controller.signal,
-      headers:{"Content-Type":"application/json", "Authorization":"Bearer " + AI_KEY},
-      body:JSON.stringify({
-        model:MODEL, messages:messages, temperature:0.7,
-        max_tokens:400, stream:false, reasoning_effort:"low",
-        chat_template_kwargs:{enable_thinking:false}
-      })
-    });
-    const data = await r.json().catch(() => ({}));
-    const reply = data.choices && data.choices[0] && data.choices[0].message
-      ? (data.choices[0].message.content || "").trim() : "";
-    if (!reply) throw new Error("AI no content, status " + r.status);
-    return reply;
-  } finally { clearTimeout(timer); }
-}
-
-async function ai(messages) {
-  let err;
-  for (let i = 0; i < 2; i++) {
-    try { return await tryAI(messages); } catch(e) { err = e; }
-  }
-  throw err;
-}
-
-function animate(chatId, msgId) {
-  const frames = [
-    "👀 Reading your message","👀 Reading your message.","👀 Reading your message..","👀 Reading your message...",
-    "🧠 Understanding the situation","🧠 Understanding the situation.","🧠 Understanding the situation..",
-    "💭 Generating message","💭 Generating message.","💭 Generating message..",
-    "✍️ Writing for you...","✨ Polishing...","✅ Almost ready..."
-  ];
-  const bars = ["▰▱▱▱▱","▰▰▱▱▱","▰▰▰▱▱","▰▰▰▰▱","▰▰▰▰▰"];
-  let i = 0;
-  const timer = setInterval(() => {
-    tg("editMessageText", {chat_id:chatId, message_id:msgId,
-      text:frames[i % frames.length] + "\n\n" + bars[Math.min(Math.floor(i/3), 4)]});
-    tg("sendChatAction", {chat_id:chatId, action:"typing"});
-    i++;
-  }, 700);
-  return () => clearInterval(timer);
-}
-
-async function runAI(chatId, messages, onDone) {
-  const sent = await tg("sendMessage", {chat_id:chatId, text:"👀 Reading your message\n\n▰▱▱▱▱"});
-  if (!sent.result) return;
-  const msgId = sent.result.message_id;
-  const stop = animate(chatId, msgId);
-  try {
-    const reply = await ai(messages);
-    stop();
-    await onDone(msgId, reply);
-  } catch(e) {
-    stop();
-    await tg("editMessageText", {chat_id:chatId, message_id:msgId,
-      text:"⚠️ AI is busy right now. Please send it again.\n\nError: " + e.message,
-      reply_markup:{inline_keyboard:[[{text:"🏠 Home", callback_data:"home"}]]}});
-  }
-}
-
-async function handleReply(chatId, text, mode, state) {
-  lastRequest.set(chatId, {text:text, state:state});
-  await runAI(chatId, [
-    {role:"system", content:"ReplyNest by AnointedHub. You do NOT chat with the user. You only generate messages the user can copy and send to another person. Give exactly 3 " +
-      (state === "reply" ? "replies the user can send back to the person who sent this message" : "improved versions of the user's message to send") +
-      ", separated by a line with only ---. Style: " + MODES[mode] + " No numbering, no labels, no explanation."},
-    {role:"user", content:text}
-  ], async (msgId, reply) => {
-    await tg("editMessageText", {chat_id:chatId, message_id:msgId, parse_mode:"HTML",
-      text:"<b>" + (state === "reply" ? "💬 Send One Of These" : "✍️ Improved Message") + "</b>\nMode: " +
-        (mode === "serious" ? "Serious Human" : mode) + "\n\n" +
-        formatParts(reply, ["Reply 1","Reply 2","Reply 3"]) + "\nTap any message to copy it.",
-      reply_markup:{inline_keyboard:[
-        [{text:"🔄 Another 3", callback_data:"another"}, {text:"😂 Funny Version", callback_data:"funny"}],
-        [{text:"💬 Reply", callback_data:"state:reply"}, {text:"🎬 Script", callback_data:"state:script"}],
-        [{text:"🏠 Home", callback_data:"home"}]
-      ]}});
+async function sendJoin(chatId) {
+  await tg("sendMessage", {
+    chat_id: chatId,
+    text: "Join all channels below first, then press I Have Joined.",
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "Join Channel 1", url: "https://t.me/Homeofsocialexclusivetools" }],
+        [{ text: "Join Channel 2", url: "https://t.me/homeofsocialbackup" }],
+        [{ text: "Join Channel 3", url: "https://t.me/anointedhubbots" }],
+        [{ text: "I Have Joined", callback_data: "joined" }]
+      ]
+    }
   });
 }
 
-function scriptSystem(mode, tone) {
-  const toneText = tone === "softer" ? "Make it softer and more polite."
-    : tone === "stronger" ? "Make it stronger and firmer, still respectful." : "";
-  return "ReplyNest by AnointedHub. You do NOT chat with the user and you do NOT reply to the user. Your only job is to generate a message/script the user can copy and send to another person, based on the situation they described. " +
-    "If who to message or what they want to achieve is missing, output exactly: ASK: followed by ONE short question. " +
-    "If you have enough information, output main script, then short version, separated by a line with only ---. " +
-    "Style: " + MODES[mode] + " " + toneText + " No labels, no explanation, never write as if you are talking to the user.";
-}
+async function askAI(prompt, mode) {
+  const system = `You are ReplyNest, created by AnointedHub. You do NOT chat with the user. You ONLY write a message/script the user can copy and send to another person.
+Mode: ${mode || "Serious Human"}.
+Rules:
+- Output ONLY the message to send. No explanation. No "Here is...". No quotes around it.
+- Sound like a real mature human. Natural English.
+- Short, clear, powerful. 2 to 5 lines unless user asks long.
+- Never mention AI, 【entity-Nvidia¦canonical_name=NVIDIA】, model, or that you are a bot.`;
 
-async function showScript(chatId, msgId, reply, mode) {
-  if (reply.startsWith("ASK:")) {
-    await tg("editMessageText", {chat_id:chatId, message_id:msgId,
-      text:"🎬 " + reply.replace("ASK:","").trim(),
-      reply_markup:{inline_keyboard:[[{text:"🏠 Home", callback_data:"home"}]]}});
-    return;
+  for (const model of MODELS) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+
+      const r = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${【entity-NVIDIA_API_KEY¦canonical_name=NVIDIA】}`
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: prompt }
+          ],
+          temperature: 0.7,
+          max_tokens: 300
+        })
+      });
+      clearTimeout(timer);
+
+      if (!r.ok) continue;
+      const data = await r.json();
+      const text = data?.choices?.[0]?.message?.content?.trim();
+      if (text) return text.replace(/^["']|["']$/g, "");
+    } catch (e) {
+      continue; // try next model instantly, no error to user
+    }
   }
-  await tg("editMessageText", {chat_id:chatId, message_id:msgId, parse_mode:"HTML",
-    text:"<b>🎬 Send This Script</b>\nMode: " + (mode === "serious" ? "Serious Human" : mode) + "\n\n" +
-      formatParts(reply, ["Main Script","Short Version"]) + "\nTap script to copy it.",
-    reply_markup:{inline_keyboard:[
-      [{text:"🔄 Another Version", callback_data:"script_now"}],
-      [{text:"✍️ Softer", callback_data:"script_softer"}, {text:"🔥 Stronger", callback_data:"script_stronger"}],
-      [{text:"🎬 New Script", callback_data:"state:script"}, {text:"🏠 Home", callback_data:"home"}]
-    ]}});
+  return null;
 }
 
-async function handleScript(chatId, text, mode) {
-  const history = scriptMemory.get(chatId) || [];
-  history.push({role:"user", content:text});
-  scriptMemory.set(chatId, history.slice(-12));
-  await runAI(chatId, [
-    {role:"system", content:scriptSystem(mode, "normal")},
-    ...history
-  ], async (msgId, reply) => {
-    history.push({role:"assistant", content:reply});
-    scriptMemory.set(chatId, history.slice(-12));
-    await showScript(chatId, msgId, reply, mode);
-  });
-}
-
-async function regenerateScript(chatId, msgId, tone) {
-  const mode = userMode.get(chatId) || "serious";
-  const history = scriptMemory.get(chatId) || [];
-  const stop = animate(chatId, msgId);
-  try {
-    const reply = await ai([
-      {role:"system", content:scriptSystem(mode, tone)},
-      ...history,
-      {role:"user", content:"Generate another version of the script to send."}
-    ]);
-    stop();
-    await showScript(chatId, msgId, reply, mode);
-  } catch(e) {
-    stop();
-    await tg("editMessageText", {chat_id:chatId, message_id:msgId,
-      text:"⚠️ AI is busy. Press Another Version again.\n\nError: " + e.message,
-      reply_markup:{inline_keyboard:[
-        [{text:"🔄 Another Version", callback_data:"script_now"}],
-        [{text:"🏠 Home", callback_data:"home"}]
-      ]}});
-  }
+function escapeHtml(t) {
+  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 export default async function handler(req, res) {
-  if (req.method !== "POST") return res.status(200).send("ReplyNest Bot running");
-  const u = req.body || {};
+  if (req.method !== "POST") return res.status(200).send("ReplyNest is live");
+
+  const update = req.body;
   try {
-    if (u.message) {
-      const m = u.message;
-      const chatId = m.chat.id;
-      const userId = m.from.id;
-      const name = (m.from && m.from.first_name) || "friend";
-      const raw = (m.text || "").trim();
+    // BUTTONS
+    if (update.callback_query) {
+      const cb = update.callback_query;
+      const chatId = cb.message.chat.id;
+      const userId = cb.from.id;
+      const data = cb.data;
+      await tg("answerCallbackQuery", { callback_query_id: cb.id });
 
-      if (raw.startsWith("/ping")) {
-        await tg("sendMessage", {chat_id:chatId, text:"🟢 ReplyNest active. I am here."});
-      } else if (raw.startsWith("/start") && m.chat.type === "private" && !(await isJoined(userId))) {
-        await forceJoin(chatId, null);
-      } else if (raw.startsWith("/start")) {
-        userState.set(chatId, "reply");
-        await show(chatId, null, homeText(chatId, name), HOME);
-      } else if (raw.startsWith("/reply")) {
-        await setState(chatId, null, "reply");
-      } else if (raw.startsWith("/script")) {
-        await setState(chatId, null, "script");
-      } else if (raw.startsWith("/improve")) {
-        await setState(chatId, null, "improve");
-      } else if (raw.startsWith("/mode")) {
-        await modesMenu(chatId, null);
-      } else if (raw.startsWith("/help")) {
-        await show(chatId, null,
-          "ℹ️ How to use ReplyNest\n\n💬 Reply: paste their message, copy a reply to send back.\n\n🎬 Script: tell me the situation, copy the script to send the person.\n\n✍️ Improve: write your rough message, copy the better version.",
-          HOME);
-      } else {
-        const mode = userMode.get(chatId) || "serious";
-        const state = userState.get(chatId) || "reply";
-        let text = raw;
-        if (m.photo) text = m.caption || "Someone sent a photo. Generate a reply to send back.";
-        else if (m.sticker) text = "Someone sent a sticker. Generate a reply to send back.";
-        else if (m.voice || m.audio) text = "Someone sent a voice note. Generate a reply to send back.";
-        else if (m.document) text = "Someone sent a document. Generate a reply to send back.";
-        else if (m.video) text = m.caption || "Someone sent a video. Generate a reply to send back.";
-        else if (!text) text = "Someone sent a message. Generate a reply to send back.";
-
-        if (state === "script") await handleScript(chatId, text, mode);
-        else await handleReply(chatId, text, mode, state);
+      if (data === "joined") {
+        if (await checkJoin(userId)) {
+          await tg("sendMessage", { chat_id: chatId, text: "Welcome to ReplyNest.\n\nTell me the situation, I will write the exact message for you to copy and send.", reply_markup: mainKeyboard() });
+        } else await sendJoin(chatId);
+        return res.status(200).json({ ok: true });
       }
-    }
 
-    if (u.callback_query) {
-      const q = u.callback_query;
-      const chatId = q.message.chat.id;
-      const msgId = q.message.message_id;
-      const userId = q.from.id;
-      const name = (q.from && q.from.first_name) || "friend";
-      const data = q.data;
-      await tg("answerCallbackQuery", {callback_query_id:q.id});
+      if (!(await checkJoin(userId))) { await sendJoin(chatId); return res.status(200).json({ ok: true }); }
 
-      if (data === "verify") {
-        verified.delete(userId);
-        if (await isJoined(userId)) {
-          userState.set(chatId, "reply");
-          await show(chatId, msgId, homeText(chatId, name), HOME);
-        } else {
-          await tg("answerCallbackQuery", {callback_query_id:q.id,
-            text:"You have not joined all 3 channels yet.", show_alert:true});
-          await forceJoin(chatId, msgId);
-        }
-      } else if (data === "home") {
-        await show(chatId, msgId, homeText(chatId, name), HOME);
-      } else if (data === "modes") {
-        await modesMenu(chatId, msgId);
+      if (data.startsWith("mode_")) {
+        const mode = data.replace("mode_", "");
+        userMode[userId] = mode === "serious" ? "Serious Human" : mode;
+        await tg("sendMessage", { chat_id: chatId, text: `Mode set to: ${userMode[userId]}\n\nNow tell me the situation.`, reply_markup: mainKeyboard() });
+      } else if (data === "mode") {
+        await tg("sendMessage", { chat_id: chatId, text: "Choose your reply mode:", reply_markup: modeKeyboard() });
+      } else if (data === "back") {
+        await tg("sendMessage", { chat_id: chatId, text: "Tell me the situation, I will write it for you.", reply_markup: mainKeyboard() });
       } else if (data === "help") {
-        await show(chatId, msgId,
-          "ℹ️ How to use ReplyNest\n\n💬 Reply: paste their message, copy a reply to send back.\n\n🎬 Script: tell me the situation, copy the script to send the person.\n\n✍️ Improve: write your rough message, copy the better version.",
-          HOME);
-      } else if (data.startsWith("mode:")) {
-        userMode.set(chatId, data.split(":")[1]);
-        await show(chatId, msgId, homeText(chatId, name), HOME);
-      } else if (data.startsWith("state:")) {
-        await setState(chatId, msgId, data.split(":")[1]);
-      } else if (data === "another" || data === "funny") {
-        const last = lastRequest.get(chatId);
-        if (last) await handleReply(chatId, last.text,
-          data === "funny" ? "funny" : (userMode.get(chatId) || "serious"), last.state);
-      } else if (data === "script_now") {
-        await regenerateScript(chatId, msgId, "normal");
-      } else if (data === "script_softer") {
-        await regenerateScript(chatId, msgId, "softer");
-      } else if (data === "script_stronger") {
-        await regenerateScript(chatId, msgId, "stronger");
+        await tg("sendMessage", { chat_id: chatId, text: "How to use:\n\n1. Press Generate Reply\n2. Explain wetin happen\n3. Copy the message I give you\n4. Send am to the person\n\nExample: My girlfriend is angry because I didn't call her yesterday", reply_markup: mainKeyboard() });
+      } else {
+        userState[userId] = data;
+        const txt = data === "improve" ? "Send the message you want me to improve." :
+                    data === "generate" ? "What message do you want to send? Explain the situation." :
+                    "Explain the situation. Who are you replying and what happened?";
+        await tg("sendMessage", { chat_id: chatId, text: txt });
       }
+      return res.status(200).json({ ok: true });
     }
-  } catch(e) { console.error(e); }
-  return res.status(200).json({ok:true});
+
+    // MESSAGES
+    const msg = update.message;
+    if (!msg || !msg.text) return res.status(200).json({ ok: true });
+
+    const chatId = msg.chat.id;
+    const userId = msg.from.id;
+    const text = msg.text.trim();
+
+    if (text === "/testai") {
+      const out = await askAI("Write an apology to my girlfriend for not calling yesterday", "Serious Human");
+      await tg("sendMessage", { chat_id: chatId, text: out ? `AI WORKING:\n\n${out}` : "AI FAILED - check 【entity-NVIDIA_API_KEY¦canonical_name=NVIDIA】 in Vercel" });
+      return res.status(200).json({ ok: true });
+    }
+
+    if (!(await checkJoin(userId))) { await sendJoin(chatId); return res.status(200).json({ ok: true }); }
+
+    if (["/start", "/reply", "/generate", "/chat"].includes(text)) {
+      userState[userId] = "reply";
+      await tg("sendMessage", {
+        chat_id: chatId,
+        text: "Welcome to ReplyNest.\n\nI no be chatbot. I go write the exact message wey you go copy and send to the person.\n\nJust tell me wetin happen.\n\nExample: My customer is pricing my work too low, help me reply him",
+        reply_markup: mainKeyboard()
+      });
+      return res.status(200).json({ ok: true });
+    }
+
+    if (text === "/improve") { userState[userId] = "improve"; await tg("sendMessage", { chat_id: chatId, text: "Send the message you want me to improve." }); return res.status(200).json({ ok: true }); }
+    if (text === "/mode") { await tg("sendMessage", { chat_id: chatId, text: "Choose your reply mode:", reply_markup: modeKeyboard() }); return res.status(200).json({ ok: true }); }
+    if (text === "/help") { await tg("sendMessage", { chat_id: chatId, text: "Tell me the situation, I will write the message for you to copy and send.", reply_markup: mainKeyboard() }); return res.status(200).json({ ok: true }); }
+
+    // AI GENERATION
+    await tg("sendChatAction", { chat_id: chatId, action: "typing" });
+
+    const state = userState[userId] || "reply";
+    const mode = userMode[userId] || "Serious Human";
+    const prompt = state === "improve"
+      ? `Improve this message, make it sound better and mature. Output only the improved message:\n\n${text}`
+      : `Situation from user: ${text}\n\nWrite the message the user should send.`;
+
+    const out = await askAI(prompt, mode);
+
+    if (!out) {
+      await tg("sendMessage", { chat_id: chatId, text: "Send am again, make I write am for you.", reply_markup: mainKeyboard() });
+      return res.status(200).json({ ok: true });
+    }
+
+    await tg("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: `Copy and send this:\n\n<blockquote><code>${escapeHtml(out)}</code></blockquote>\n\nTap the message to copy.`,
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "Generate Another", callback_data: "reply" }],
+          [{ text: "Change Mode", callback_data: "mode" }]
+        ]
+      }
+    });
+
+  } catch (e) {
+    console.log(e);
+  }
+  return res.status(200).json({ ok: true });
 }
