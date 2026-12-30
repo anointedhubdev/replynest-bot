@@ -4,21 +4,20 @@ const API = "https://api.telegram.org/bot" + TOKEN;
 const MODEL = "thinkingmachines/inkling-2-mini";
 export const maxDuration = 60;
 
-// Paste ZEROX premium icon IDs here
 const ICONS = {
-  reply: "",
-  script: "",
-  improve: "",
-  mode: "",
-  refer: "",
-  help: "",
-  home: "",
-  verify: "",
-  channel: "",
-  another: "",
-  funny: "",
-  softer: "",
-  stronger: ""
+  reply: "6266764202950530136",
+  script: "6266794310671275367",
+  improve: "6269023269848879970",
+  mode: "6266936886405633043",
+  refer: "6266905086467773719",
+  help: "6282730730988508620",
+  home: "6264777724741556322",
+  verify: "6267225207560214192",
+  channel: "6267129592998270736",
+  another: "6267229004311303657",
+  funny: "6266936886405633043",
+  softer: "6282760761399841824",
+  stronger: "6285289874366928559"
 };
 
 function B(text, data, style, icon) {
@@ -78,41 +77,50 @@ async function isJoined(userId) {
 }
 
 const HOME = {inline_keyboard:[
-  [B("Reply Their Message","state:reply","primary","reply")],
-  [B("Generate Script","state:script","success","script")],
-  [B("Improve My Message","state:improve","primary","improve")],
-  [B("Mode","modes","primary","mode"), B("Help","help","danger","help")]
+  [B("ʀᴇᴘʟʏ ᴛʜᴇɪʀ ᴍᴇssᴀɢᴇ","state:reply","primary","reply")],
+  [B("ɢᴇɴᴇʀᴀᴛᴇ sᴄʀɪᴘᴛ","state:script","success","script")],
+  [B("ɪᴍᴘʀᴏᴠᴇ ᴍʏ ᴍᴇssᴀɢᴇ","state:improve","primary","improve")],
+  [B("ᴍᴏᴅᴇ","modes","primary","mode"), B("ʜᴇʟᴘ","help","danger","help")]
 ]};
 
+function esc(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
 async function show(chatId, msgId, text, buttons) {
-  const body = {chat_id:chatId, text:text, reply_markup:buttons};
+  const body = {chat_id:chatId, text:text, parse_mode:"HTML", reply_markup:buttons};
   if (msgId) return tg("editMessageText", {...body, message_id:msgId});
   return tg("sendMessage", body);
 }
 
 function homeText(chatId, name) {
   const mode = userMode.get(chatId) || "serious";
-  return "𝗥𝗘𝗣𝗟𝗬𝗡𝗘𝗦𝗧 𝗕𝗢𝗧\n\nHello " + name + ", welcome.\n\nI generate messages you\ncan copy and send to anyone.\n\nPaste their message, I generate\nreplies to send back.\n\nTell me your situation, I generate\na script to send the person.\n\nMode: " + (mode === "serious" ? "SERIOUS HUMAN" : mode.toUpperCase()) + "\n\nChoose what you want to do:";
+  return "𝗥𝗘𝗣𝗟𝗬𝗡𝗘𝗦𝗧 𝗕𝗢𝗧\n" +
+    "<i>ʜᴏᴍᴇ ᴏғ sᴏᴄɪᴀʟ</i>\n\n" +
+    "Hello <b>" + esc(name) + "</b>, welcome.\n\n" +
+    "<blockquote>I generate messages you can copy and send to anyone.\n\nPaste their message, I generate replies to send back.\n\nTell me your situation, I generate a script to send the person.</blockquote>\n\n" +
+    "ᴍᴏᴅᴇ: <b>" + (mode === "serious" ? "sᴇʀɪᴏᴜs ʜᴜᴍᴀɴ" : mode.toUpperCase()) + "</b>\n\n" +
+    "Choose what you want to do:";
 }
 
 async function forceJoin(chatId, msgId) {
   return show(chatId, msgId,
-    "𝗥𝗘𝗣𝗟𝗬𝗡𝗘𝗦𝗧 𝗕𝗢𝗧\n\nBefore we continue, please join\nmy channels first, then press\nVerify to unlock ReplyNest.",
+    "𝗥𝗘𝗣𝗟𝗬𝗡𝗘𝗦𝗧 𝗕𝗢𝗧\n<i>ʜᴏᴍᴇ ᴏғ sᴏᴄɪᴀʟ</i>\n\n<blockquote>Before we continue, please join my channels first, then press Verify to unlock ReplyNest.</blockquote>",
     {inline_keyboard:[
-      [BU("Channel 1",CHANNELS[0][1],"primary","channel"), BU("Channel 2",CHANNELS[1][1],"primary","channel")],
-      [BU("Channel 3",CHANNELS[2][1],"primary","channel"), B("Verify","verify","success","verify")]
+      [BU("ᴄʜᴀɴɴᴇʟ 1",CHANNELS[0][1],"primary","channel"), BU("ᴄʜᴀɴɴᴇʟ 2",CHANNELS[1][1],"primary","channel")],
+      [BU("ᴄʜᴀɴɴᴇʟ 3",CHANNELS[2][1],"primary","channel"), B("ᴠᴇʀɪғʏ","verify","success","verify")]
     ]});
 }
 
 async function modesMenu(chatId, msgId) {
   return show(chatId, msgId,
-    "Choose mode\n\nSerious Human is the default.\nMode affects every generated message.",
+    "<b>ᴄʜᴏᴏsᴇ ᴍᴏᴅᴇ</b>\n\n<blockquote>Serious Human is the default. Mode affects every generated message.</blockquote>",
     {inline_keyboard:[
-      [B("Serious","mode:serious","success","mode"), B("Funny","mode:funny","primary","funny")],
-      [B("Pidgin","mode:pidgin","primary","mode"), B("Business","mode:business","primary","mode")],
-      [B("Motivate","mode:motivational","success","mode"), B("Romantic","mode:romantic","danger","mode")],
-      [B("Savage","mode:savage","danger","mode"), B("Pro","mode:professional","primary","mode")],
-      [B("Home","home","danger","home")]
+      [B("sᴇʀɪᴏᴜs","mode:serious","success","mode"), B("ғᴜɴɴʏ","mode:funny","primary","funny")],
+      [B("ᴘɪᴅɢɪɴ","mode:pidgin","primary","mode"), B("ʙᴜsɪɴᴇss","mode:business","primary","mode")],
+      [B("ᴍᴏᴛɪᴠᴀᴛᴇ","mode:motivational","success","mode"), B("ʀᴏᴍᴀɴᴛɪᴄ","mode:romantic","danger","softer")],
+      [B("sᴀᴠᴀɢᴇ","mode:savage","danger","stronger"), B("ᴘʀᴏ","mode:professional","primary","mode")],
+      [B("ʜᴏᴍᴇ","home","danger","home")]
     ]});
 }
 
@@ -120,16 +128,18 @@ async function setState(chatId, msgId, state) {
   userState.set(chatId, state);
   if (state === "script") scriptMemory.set(chatId, []);
   const prompts = {
-    reply:"Reply Their Message\n\nPaste the message someone\nsent you, exactly as it is.\n\nI will generate 3 replies\nyou can copy and send back.",
-    script:"Generate Script\n\nTell me the situation:\nwho you want to message,\nwhat happened, and what\nyou want to achieve.\n\nExample: Generate message to\nmy client who owes me 50k\nsince last week.",
-    improve:"Improve My Message\n\nWrite your rough message here.\n\nI will rewrite it better\nfor you to copy and send."
+    reply:"<b>ʀᴇᴘʟʏ ᴛʜᴇɪʀ ᴍᴇssᴀɢᴇ</b>\n\n<blockquote>Paste the message someone sent you, exactly as it is.\n\nI will generate 3 replies you can copy and send back.</blockquote>",
+    script:"<b>ɢᴇɴᴇʀᴀᴛᴇ sᴄʀɪᴘᴛ</b>\n\n<blockquote>Tell me the situation: who you want to message, what happened, and what you want to achieve.\n\nExample: Generate message to my client who owes me 50k since last week.</blockquote>",
+    improve:"<b>ɪᴍᴘʀᴏᴠᴇ ᴍʏ ᴍᴇssᴀɢᴇ</b>\n\n<blockquote>Write your rough message here.\n\nI will rewrite it better for you to copy and send.</blockquote>"
   };
   return show(chatId, msgId, prompts[state],
-    {inline_keyboard:[[B("Home","home","danger","home")]]});
+    {inline_keyboard:[[B("ʜᴏᴍᴇ","home","danger","home")]]});
 }
 
-function esc(s) {
-  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+function helpText() {
+  return "<b>ʜᴏᴡ ᴛᴏ ᴜsᴇ ʀᴇᴘʟʏɴᴇsᴛ</b>\n\n" +
+    "<blockquote><b>Reply:</b> paste their message, copy a reply to send back.\n\n<b>Script:</b> tell me the situation, copy the script to send the person.\n\n<b>Improve:</b> write your rough message, copy the better version.</blockquote>\n\n" +
+    "<i>ʜᴏᴍᴇ ᴏғ sᴏᴄɪᴀʟ</i>";
 }
 
 function formatParts(reply, labels) {
@@ -172,10 +182,10 @@ async function ai(messages) {
 
 function animate(chatId, msgId) {
   const frames = [
-    "Reading your message","Reading your message.","Reading your message..","Reading your message...",
-    "Understanding the situation","Understanding the situation.","Understanding the situation..",
-    "Generating message","Generating message.","Generating message..",
-    "Writing for you...","Polishing...","Almost ready..."
+    "ʀᴇᴀᴅɪɴɢ ʏᴏᴜʀ ᴍᴇssᴀɢᴇ","ʀᴇᴀᴅɪɴɢ ʏᴏᴜʀ ᴍᴇssᴀɢᴇ.","ʀᴇᴀᴅɪɴɢ ʏᴏᴜʀ ᴍᴇssᴀɢᴇ..","ʀᴇᴀᴅɪɴɢ ʏᴏᴜʀ ᴍᴇssᴀɢᴇ...",
+    "ᴜɴᴅᴇʀsᴛᴀɴᴅɪɴɢ ᴛʜᴇ sɪᴛᴜᴀᴛɪᴏɴ","ᴜɴᴅᴇʀsᴛᴀɴᴅɪɴɢ ᴛʜᴇ sɪᴛᴜᴀᴛɪᴏɴ.","ᴜɴᴅᴇʀsᴛᴀɴᴅɪɴɢ ᴛʜᴇ sɪᴛᴜᴀᴛɪᴏɴ..",
+    "ɢᴇɴᴇʀᴀᴛɪɴɢ ᴍᴇssᴀɢᴇ","ɢᴇɴᴇʀᴀᴛɪɴɢ ᴍᴇssᴀɢᴇ.","ɢᴇɴᴇʀᴀᴛɪɴɢ ᴍᴇssᴀɢᴇ..",
+    "ᴡʀɪᴛɪɴɢ ғᴏʀ ʏᴏᴜ...","ᴘᴏʟɪsʜɪɴɢ...","ᴀʟᴍᴏsᴛ ʀᴇᴀᴅʏ..."
   ];
   const bars = ["▰▱▱▱▱","▰▰▱▱▱","▰▰▰▱▱","▰▰▰▰▱","▰▰▰▰▰"];
   let i = 0;
@@ -189,7 +199,7 @@ function animate(chatId, msgId) {
 }
 
 async function runAI(chatId, messages, onDone) {
-  const sent = await tg("sendMessage", {chat_id:chatId, text:"Reading your message\n\n▰▱▱▱▱"});
+  const sent = await tg("sendMessage", {chat_id:chatId, text:"ʀᴇᴀᴅɪɴɢ ʏᴏᴜʀ ᴍᴇssᴀɢᴇ\n\n▰▱▱▱▱"});
   if (!sent.result) return;
   const msgId = sent.result.message_id;
   const stop = animate(chatId, msgId);
@@ -199,9 +209,9 @@ async function runAI(chatId, messages, onDone) {
     await onDone(msgId, reply);
   } catch(e) {
     stop();
-    await tg("editMessageText", {chat_id:chatId, message_id:msgId,
-      text:"AI is busy right now. Please send it again.\n\nError: " + e.message,
-      reply_markup:{inline_keyboard:[[B("Home","home","danger","home")]]}});
+    await tg("editMessageText", {chat_id:chatId, message_id:msgId, parse_mode:"HTML",
+      text:"<blockquote>AI is busy right now. Please send it again.</blockquote>\nError: " + esc(e.message),
+      reply_markup:{inline_keyboard:[[B("ʜᴏᴍᴇ","home","danger","home")]]}});
   }
 }
 
@@ -214,13 +224,14 @@ async function handleReply(chatId, text, mode, state) {
     {role:"user", content:text}
   ], async (msgId, reply) => {
     await tg("editMessageText", {chat_id:chatId, message_id:msgId, parse_mode:"HTML",
-      text:"<b>" + (state === "reply" ? "Send One Of These" : "Improved Message") + "</b>\nMode: " +
-        (mode === "serious" ? "Serious Human" : mode) + "\n\n" +
-        formatParts(reply, ["Reply 1","Reply 2","Reply 3"]) + "\nTap any message to copy it.",
+      text:"<b>" + (state === "reply" ? "sᴇɴᴅ ᴏɴᴇ ᴏғ ᴛʜᴇsᴇ" : "ɪᴍᴘʀᴏᴠᴇᴅ ᴍᴇssᴀɢᴇ") + "</b>\nᴍᴏᴅᴇ: " +
+        (mode === "serious" ? "sᴇʀɪᴏᴜs ʜᴜᴍᴀɴ" : mode) + "\n\n" +
+        formatParts(reply, ["Reply 1","Reply 2","Reply 3"]) +
+        "\n<blockquote>Tap any message to copy it.</blockquote>",
       reply_markup:{inline_keyboard:[
-        [B("Another 3","another","primary","another"), B("Funny Version","funny","success","funny")],
-        [B("Reply","state:reply","primary","reply"), B("Script","state:script","success","script")],
-        [B("Home","home","danger","home")]
+        [B("ᴀɴᴏᴛʜᴇʀ 3","another","primary","another"), B("ғᴜɴɴʏ ᴠᴇʀsɪᴏɴ","funny","success","funny")],
+        [B("ʀᴇᴘʟʏ","state:reply","primary","reply"), B("sᴄʀɪᴘᴛ","state:script","success","script")],
+        [B("ʜᴏᴍᴇ","home","danger","home")]
       ]}});
   });
 }
@@ -236,18 +247,19 @@ function scriptSystem(mode, tone) {
 
 async function showScript(chatId, msgId, reply, mode) {
   if (reply.startsWith("ASK:")) {
-    await tg("editMessageText", {chat_id:chatId, message_id:msgId,
-      text:reply.replace("ASK:","").trim(),
-      reply_markup:{inline_keyboard:[[B("Home","home","danger","home")]]}});
+    await tg("editMessageText", {chat_id:chatId, message_id:msgId, parse_mode:"HTML",
+      text:"<blockquote>" + esc(reply.replace("ASK:","").trim()) + "</blockquote>",
+      reply_markup:{inline_keyboard:[[B("ʜᴏᴍᴇ","home","danger","home")]]}});
     return;
   }
   await tg("editMessageText", {chat_id:chatId, message_id:msgId, parse_mode:"HTML",
-    text:"<b>Send This Script</b>\nMode: " + (mode === "serious" ? "Serious Human" : mode) + "\n\n" +
-      formatParts(reply, ["Main Script","Short Version"]) + "\nTap script to copy it.",
+    text:"<b>sᴇɴᴅ ᴛʜɪs sᴄʀɪᴘᴛ</b>\nᴍᴏᴅᴇ: " + (mode === "serious" ? "sᴇʀɪᴏᴜs ʜᴜᴍᴀɴ" : mode) + "\n\n" +
+      formatParts(reply, ["Main Script","Short Version"]) +
+      "\n<blockquote>Tap script to copy it.</blockquote>",
     reply_markup:{inline_keyboard:[
-      [B("Another Version","script_now","primary","another")],
-      [B("Softer","script_softer","success","softer"), B("Stronger","script_stronger","danger","stronger")],
-      [B("New Script","state:script","success","script"), B("Home","home","danger","home")]
+      [B("ᴀɴᴏᴛʜᴇʀ ᴠᴇʀsɪᴏɴ","script_now","primary","another")],
+      [B("sᴏғᴛᴇʀ","script_softer","success","softer"), B("sᴛʀᴏɴɢᴇʀ","script_stronger","danger","stronger")],
+      [B("ɴᴇᴡ sᴄʀɪᴘᴛ","state:script","success","script"), B("ʜᴏᴍᴇ","home","danger","home")]
     ]}});
 }
 
@@ -279,11 +291,11 @@ async function regenerateScript(chatId, msgId, tone) {
     await showScript(chatId, msgId, reply, mode);
   } catch(e) {
     stop();
-    await tg("editMessageText", {chat_id:chatId, message_id:msgId,
-      text:"AI is busy. Press Another Version again.\n\nError: " + e.message,
+    await tg("editMessageText", {chat_id:chatId, message_id:msgId, parse_mode:"HTML",
+      text:"<blockquote>AI is busy. Press Another Version again.</blockquote>\nError: " + esc(e.message),
       reply_markup:{inline_keyboard:[
-        [B("Another Version","script_now","primary","another")],
-        [B("Home","home","danger","home")]
+        [B("ᴀɴᴏᴛʜᴇʀ ᴠᴇʀsɪᴏɴ","script_now","primary","another")],
+        [B("ʜᴏᴍᴇ","home","danger","home")]
       ]}});
   }
 }
@@ -304,7 +316,8 @@ export default async function handler(req, res) {
         const ids = premium.map(e => e.custom_emoji_id).join("\n");
         await tg("sendMessage", {chat_id:chatId, text:"Premium Icon ID:\n" + ids});
       } else if (raw.startsWith("/ping")) {
-        await tg("sendMessage", {chat_id:chatId, text:"ReplyNest active. I am here."});
+        await tg("sendMessage", {chat_id:chatId, parse_mode:"HTML",
+          text:"<blockquote>ʀᴇᴘʟʏɴᴇsᴛ ᴀᴄᴛɪᴠᴇ. I am here.</blockquote>"});
       } else if (raw.startsWith("/start") && m.chat.type === "private" && !(await isJoined(userId))) {
         await forceJoin(chatId, null);
       } else if (raw.startsWith("/start")) {
@@ -319,9 +332,7 @@ export default async function handler(req, res) {
       } else if (raw.startsWith("/mode")) {
         await modesMenu(chatId, null);
       } else if (raw.startsWith("/help")) {
-        await show(chatId, null,
-          "How to use ReplyNest\n\nReply: paste their message, copy a reply to send back.\n\nScript: tell me the situation, copy the script to send the person.\n\nImprove: write your rough message, copy the better version.",
-          HOME);
+        await show(chatId, null, helpText(), HOME);
       } else {
         const mode = userMode.get(chatId) || "serious";
         const state = userState.get(chatId) || "reply";
@@ -362,9 +373,7 @@ export default async function handler(req, res) {
       } else if (data === "modes") {
         await modesMenu(chatId, msgId);
       } else if (data === "help") {
-        await show(chatId, msgId,
-          "How to use ReplyNest\n\nReply: paste their message, copy a reply to send back.\n\nScript: tell me the situation, copy the script to send the person.\n\nImprove: write your rough message, copy the better version.",
-          HOME);
+        await show(chatId, msgId, helpText(), HOME);
       } else if (data.startsWith("mode:")) {
         userMode.set(chatId, data.split(":")[1]);
         await show(chatId, msgId, homeText(chatId, name), HOME);
