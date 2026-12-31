@@ -1,8 +1,14 @@
 const TOKEN = process.env.BOT_TOKEN;
 const AI_KEY = process.env.NVIDIA_API_KEY;
 const API = "https://api.telegram.org/bot" + TOKEN;
-const MODEL = "thinkingmachines/inkling-2-mini";
 export const maxDuration = 60;
+
+const MODELS = [
+  "thinkingmachines/inkling-2-mini",
+  "meta/llama-3.1-8b-instruct",
+  "mistralai/mistral-7b-instruct-v0.3",
+  "thinkingmachines/inkling-2-mini"
+];
 
 const ICONS = {
   reply: "6266764202950530136",
@@ -25,7 +31,6 @@ function B(text, data, style, icon) {
   if (ICONS[icon]) b.icon_custom_emoji_id = ICONS[icon];
   return b;
 }
-
 function BU(text, url, style, icon) {
   const b = { text: text, url: url, style: style };
   if (ICONS[icon]) b.icon_custom_emoji_id = ICONS[icon];
@@ -89,19 +94,11 @@ const HOME = {
 };
 
 function esc(s) {
-  return String(s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 async function show(chatId, msgId, text, buttons) {
-  const body = {
-    chat_id: chatId,
-    text: text,
-    parse_mode: "HTML",
-    reply_markup: buttons
-  };
+  const body = { chat_id: chatId, text: text, parse_mode: "HTML", reply_markup: buttons };
   if (msgId) {
     body.message_id = msgId;
     return tg("editMessageText", body);
@@ -119,34 +116,24 @@ function homeText(chatId, name) {
 }
 
 async function forceJoin(chatId, msgId) {
-  return show(
-    chatId,
-    msgId,
+  return show(chatId, msgId,
     "𝗥𝗘𝗣𝗟𝗬𝗡𝗘𝗦𝗧 𝗕𝗢𝗧\n\n<blockquote>Before we continue, please join my channels first, then press Verify to unlock ReplyNest.</blockquote>",
-    {
-      inline_keyboard: [
-        [BU("ᴄʜᴀɴɴᴇʟ 1", CHANNELS[0][1], "primary", "channel"), BU("ᴄʜᴀɴɴᴇʟ 2", CHANNELS[1][1], "primary", "channel")],
-        [BU("ᴄʜᴀɴɴᴇʟ 3", CHANNELS[2][1], "primary", "channel"), B("ᴠᴇʀɪғʏ", "verify", "success", "verify")]
-      ]
-    }
-  );
+    { inline_keyboard: [
+      [BU("ᴄʜᴀɴɴᴇʟ 1", CHANNELS[0][1], "primary", "channel"), BU("ᴄʜᴀɴɴᴇʟ 2", CHANNELS[1][1], "primary", "channel")],
+      [BU("ᴄʜᴀɴɴᴇʟ 3", CHANNELS[2][1], "primary", "channel"), B("ᴠᴇʀɪғʏ", "verify", "success", "verify")]
+    ]});
 }
 
 async function modesMenu(chatId, msgId) {
-  return show(
-    chatId,
-    msgId,
+  return show(chatId, msgId,
     "<b>ᴄʜᴏᴏsᴇ ᴍᴏᴅᴇ</b>\n\n<blockquote>Serious Human is the default. Mode affects every generated message.</blockquote>",
-    {
-      inline_keyboard: [
-        [B("sᴇʀɪᴏᴜs", "mode:serious", "success", "mode"), B("ғᴜɴɴʏ", "mode:funny", "primary", "funny")],
-        [B("ᴘɪᴅɢɪɴ", "mode:pidgin", "primary", "mode"), B("ʙᴜsɪɴᴇss", "mode:business", "primary", "mode")],
-        [B("ᴍᴏᴛɪᴠᴀᴛᴇ", "mode:motivational", "success", "mode"), B("ʀᴏᴍᴀɴᴛɪᴄ", "mode:romantic", "danger", "softer")],
-        [B("sᴀᴠᴀɢᴇ", "mode:savage", "danger", "stronger"), B("ᴘʀᴏ", "mode:professional", "primary", "mode")],
-        [B("ʜᴏᴍᴇ", "home", "danger", "home")]
-      ]
-    }
-  );
+    { inline_keyboard: [
+      [B("sᴇʀɪᴏᴜs", "mode:serious", "success", "mode"), B("ғᴜɴɴʏ", "mode:funny", "primary", "funny")],
+      [B("ᴘɪᴅɢɪɴ", "mode:pidgin", "primary", "mode"), B("ʙᴜsɪɴᴇss", "mode:business", "primary", "mode")],
+      [B("ᴍᴏᴛɪᴠᴀᴛᴇ", "mode:motivational", "success", "mode"), B("ʀᴏᴍᴀɴᴛɪᴄ", "mode:romantic", "danger", "softer")],
+      [B("sᴀᴠᴀɢᴇ", "mode:savage", "danger", "stronger"), B("ᴘʀᴏ", "mode:professional", "primary", "mode")],
+      [B("ʜᴏᴍᴇ", "home", "danger", "home")]
+    ]});
 }
 
 async function setState(chatId, msgId, state) {
@@ -175,9 +162,9 @@ function formatParts(reply, labels) {
   }).join("\n");
 }
 
-async function ai(messages) {
+async function tryModel(model, messages) {
   const controller = new AbortController();
-  const timer = setTimeout(function () { controller.abort(); }, 15000);
+  const timer = setTimeout(function () { controller.abort(); }, 12000);
   try {
     const r = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
       method: "POST",
@@ -187,24 +174,31 @@ async function ai(messages) {
         "Authorization": "Bearer " + AI_KEY
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: model,
         messages: messages,
         temperature: 0.6,
         max_tokens: 220,
-        stream: false,
-        reasoning_effort: "low",
-        chat_template_kwargs: { enable_thinking: false }
+        stream: false
       })
     });
+    if (!r.ok) return "";
     const data = await r.json().catch(function () { return {}; });
-    const reply = data.choices && data.choices[0] && data.choices[0].message
+    return data.choices && data.choices[0] && data.choices[0].message
       ? (data.choices[0].message.content || "").trim()
       : "";
-    if (!reply) throw new Error("AI no content, status " + r.status);
-    return reply;
+  } catch (e) {
+    return "";
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function ai(messages) {
+  for (const model of MODELS) {
+    const reply = await tryModel(model, messages);
+    if (reply) return reply;
+  }
+  return "";
 }
 
 function animate(chatId, msgId) {
@@ -212,81 +206,68 @@ function animate(chatId, msgId) {
     "ʀᴇᴀᴅɪɴɢ ʏᴏᴜʀ ᴍᴇssᴀɢᴇ...",
     "ᴜɴᴅᴇʀsᴛᴀɴᴅɪɴɢ ᴛʜᴇ sɪᴛᴜᴀᴛɪᴏɴ...",
     "ɢᴇɴᴇʀᴀᴛɪɴɢ ᴍᴇssᴀɢᴇ...",
-    "ᴡʀɪᴛɪɴɢ ғᴏʀ ʏᴏᴜ..."
+    "ᴡʀɪᴛɪɴɢ ғᴏʀ ʏᴏᴜ...",
+    "ᴀʟᴍᴏsᴛ ʀᴇᴀᴅʏ..."
   ];
   let i = 0;
   tg("sendChatAction", { chat_id: chatId, action: "typing" });
   const timer = setInterval(function () {
     i++;
-    tg("editMessageText", {
-      chat_id: chatId,
-      message_id: msgId,
-      text: frames[i % frames.length]
-    });
+    tg("editMessageText", { chat_id: chatId, message_id: msgId, text: frames[i % frames.length] });
   }, 1200);
   return function () { clearInterval(timer); };
 }
 
-async function runAI(chatId, messages, onDone) {
-  const sent = await tg("sendMessage", {
+async function busyMessage(chatId, msgId, retryData) {
+  await tg("editMessageText", {
     chat_id: chatId,
-    text: "ʀᴇᴀᴅɪɴɢ ʏᴏᴜʀ ᴍᴇssᴀɢᴇ..."
+    message_id: msgId,
+    parse_mode: "HTML",
+    text: "<blockquote>One moment, I am generating your message. Press Try Again.</blockquote>",
+    reply_markup: { inline_keyboard: [
+      [B("ᴛʀʏ ᴀɢᴀɪɴ", retryData, "success", "another")],
+      [B("ʜᴏᴍᴇ", "home", "danger", "home")]
+    ]}
   });
+}
+
+async function runAI(chatId, messages, retryData, onDone) {
+  const sent = await tg("sendMessage", { chat_id: chatId, text: "ʀᴇᴀᴅɪɴɢ ʏᴏᴜʀ ᴍᴇssᴀɢᴇ..." });
   if (!sent.result) return;
   const msgId = sent.result.message_id;
   const stop = animate(chatId, msgId);
-  try {
-    const reply = await ai(messages);
-    stop();
-    await onDone(msgId, reply);
-  } catch (e) {
-    stop();
-    await tg("editMessageText", {
-      chat_id: chatId,
-      message_id: msgId,
-      parse_mode: "HTML",
-      text: "<blockquote>AI is busy right now. Please send it again.</blockquote>\nError: " + esc(e.message),
-      reply_markup: { inline_keyboard: [[B("ʜᴏᴍᴇ", "home", "danger", "home")]] }
-    });
-  }
+  const reply = await ai(messages);
+  stop();
+  if (!reply) return busyMessage(chatId, msgId, retryData);
+  await onDone(msgId, reply);
 }
 
 async function handleReply(chatId, text, mode, state) {
   lastRequest.set(chatId, { text: text, state: state });
   await runAI(chatId, [
-    {
-      role: "system",
-      content: "ReplyNest. Do NOT chat. Only generate messages user can copy and send. Exactly 3 short " +
-        (state === "reply" ? "replies to send back" : "improved versions to send") +
-        ", separated by a line with only ---. Style: " + MODES[mode] + " No labels, no explanation."
-    },
+    { role: "system", content: "ReplyNest. Do NOT chat. Only generate messages user can copy and send. Exactly 3 short " +
+      (state === "reply" ? "replies to send back" : "improved versions to send") +
+      ", separated by a line with only ---. Style: " + MODES[mode] + " No labels, no explanation." },
     { role: "user", content: text }
-  ], async function (msgId, reply) {
+  ], "another", async function (msgId, reply) {
     await tg("editMessageText", {
-      chat_id: chatId,
-      message_id: msgId,
-      parse_mode: "HTML",
+      chat_id: chatId, message_id: msgId, parse_mode: "HTML",
       text: "<b>" + (state === "reply" ? "sᴇɴᴅ ᴏɴᴇ ᴏғ ᴛʜᴇsᴇ" : "ɪᴍᴘʀᴏᴠᴇᴅ ᴍᴇssᴀɢᴇ") + "</b>\nᴍᴏᴅᴇ: " +
         (mode === "serious" ? "sᴇʀɪᴏᴜs ʜᴜᴍᴀɴ" : mode) + "\n\n" +
         formatParts(reply, ["Reply 1", "Reply 2", "Reply 3"]) +
         "\n<blockquote>Tap any message to copy it.</blockquote>",
-      reply_markup: {
-        inline_keyboard: [
-          [B("ᴀɴᴏᴛʜᴇʀ 3", "another", "primary", "another"), B("ғᴜɴɴʏ ᴠᴇʀsɪᴏɴ", "funny", "success", "funny")],
-          [B("ʀᴇᴘʟʏ", "state:reply", "primary", "reply"), B("sᴄʀɪᴘᴛ", "state:script", "success", "script")],
-          [B("ʜᴏᴍᴇ", "home", "danger", "home")]
-        ]
-      }
+      reply_markup: { inline_keyboard: [
+        [B("ᴀɴᴏᴛʜᴇʀ 3", "another", "primary", "another"), B("ғᴜɴɴʏ ᴠᴇʀsɪᴏɴ", "funny", "success", "funny")],
+        [B("ʀᴇᴘʟʏ", "state:reply", "primary", "reply"), B("sᴄʀɪᴘᴛ", "state:script", "success", "script")],
+        [B("ʜᴏᴍᴇ", "home", "danger", "home")]
+      ]}
     });
   });
 }
 
 function scriptSystem(mode, tone) {
-  const toneText = tone === "softer"
-    ? "Softer and polite."
-    : tone === "stronger"
-      ? "Stronger and firmer, still respectful."
-      : "";
+  const toneText = tone === "softer" ? "Softer and polite."
+    : tone === "stronger" ? "Stronger and firmer, still respectful." : "";
   return "ReplyNest. Do NOT chat with user. Only generate a short message/script user can copy and send to another person. " +
     "If who to message or goal is missing, output exactly: ASK: plus ONE short question. " +
     "Else output main script, then short version, separated by a line with only ---. " +
@@ -296,28 +277,22 @@ function scriptSystem(mode, tone) {
 async function showScript(chatId, msgId, reply, mode) {
   if (reply.startsWith("ASK:")) {
     await tg("editMessageText", {
-      chat_id: chatId,
-      message_id: msgId,
-      parse_mode: "HTML",
+      chat_id: chatId, message_id: msgId, parse_mode: "HTML",
       text: "<blockquote>" + esc(reply.replace("ASK:", "").trim()) + "</blockquote>",
       reply_markup: { inline_keyboard: [[B("ʜᴏᴍᴇ", "home", "danger", "home")]] }
     });
     return;
   }
   await tg("editMessageText", {
-    chat_id: chatId,
-    message_id: msgId,
-    parse_mode: "HTML",
+    chat_id: chatId, message_id: msgId, parse_mode: "HTML",
     text: "<b>sᴇɴᴅ ᴛʜɪs sᴄʀɪᴘᴛ</b>\nᴍᴏᴅᴇ: " + (mode === "serious" ? "sᴇʀɪᴏᴜs ʜᴜᴍᴀɴ" : mode) + "\n\n" +
       formatParts(reply, ["Main Script", "Short Version"]) +
       "\n<blockquote>Tap script to copy it.</blockquote>",
-    reply_markup: {
-      inline_keyboard: [
-        [B("ᴀɴᴏᴛʜᴇʀ ᴠᴇʀsɪᴏɴ", "script_now", "primary", "another")],
-        [B("sᴏғᴛᴇʀ", "script_softer", "success", "softer"), B("sᴛʀᴏɴɢᴇʀ", "script_stronger", "danger", "stronger")],
-        [B("ɴᴇᴡ sᴄʀɪᴘᴛ", "state:script", "success", "script"), B("ʜᴏᴍᴇ", "home", "danger", "home")]
-      ]
-    }
+    reply_markup: { inline_keyboard: [
+      [B("ᴀɴᴏᴛʜᴇʀ ᴠᴇʀsɪᴏɴ", "script_now", "primary", "another")],
+      [B("sᴏғᴛᴇʀ", "script_softer", "success", "softer"), B("sᴛʀᴏɴɢᴇʀ", "script_stronger", "danger", "stronger")],
+      [B("ɴᴇᴡ sᴄʀɪᴘᴛ", "state:script", "success", "script"), B("ʜᴏᴍᴇ", "home", "danger", "home")]
+    ]}
   });
 }
 
@@ -327,7 +302,7 @@ async function handleScript(chatId, text, mode) {
   scriptMemory.set(chatId, history.slice(-8));
   await runAI(chatId, [
     { role: "system", content: scriptSystem(mode, "normal") }
-  ].concat(history), async function (msgId, reply) {
+  ].concat(history), "script_now", async function (msgId, reply) {
     history.push({ role: "assistant", content: reply });
     scriptMemory.set(chatId, history.slice(-8));
     await showScript(chatId, msgId, reply, mode);
@@ -338,35 +313,18 @@ async function regenerateScript(chatId, msgId, tone) {
   const mode = userMode.get(chatId) || "serious";
   const history = scriptMemory.get(chatId) || [];
   const stop = animate(chatId, msgId);
-  try {
-    const reply = await ai([
-      { role: "system", content: scriptSystem(mode, tone) }
-    ].concat(history).concat([
-      { role: "user", content: "Generate another version of the script to send." }
-    ]));
-    stop();
-    await showScript(chatId, msgId, reply, mode);
-  } catch (e) {
-    stop();
-    await tg("editMessageText", {
-      chat_id: chatId,
-      message_id: msgId,
-      parse_mode: "HTML",
-      text: "<blockquote>AI is busy. Press Another Version again.</blockquote>\nError: " + esc(e.message),
-      reply_markup: {
-        inline_keyboard: [
-          [B("ᴀɴᴏᴛʜᴇʀ ᴠᴇʀsɪᴏɴ", "script_now", "primary", "another")],
-          [B("ʜᴏᴍᴇ", "home", "danger", "home")]
-        ]
-      }
-    });
-  }
+  const reply = await ai([
+    { role: "system", content: scriptSystem(mode, tone) }
+  ].concat(history).concat([
+    { role: "user", content: "Generate another version of the script to send." }
+  ]));
+  stop();
+  if (!reply) return busyMessage(chatId, msgId, "script_now");
+  await showScript(chatId, msgId, reply, mode);
 }
 
 export default async function handler(req, res) {
-  if (req.method !== "POST") {
-    return res.status(200).send("ReplyNest Bot running");
-  }
+  if (req.method !== "POST") return res.status(200).send("ReplyNest Bot running");
   const u = req.body || {};
   try {
     if (u.message) {
@@ -375,43 +333,21 @@ export default async function handler(req, res) {
       const userId = m.from.id;
       const name = (m.from && m.from.first_name) || "friend";
       const raw = (m.text || "").trim();
-      const entities = m.entities || [];
-      const premium = entities.filter(function (e) {
-        return e.type === "custom_emoji";
-      });
+      const premium = (m.entities || []).filter(function (e) { return e.type === "custom_emoji"; });
 
       if (premium.length) {
-        const ids = premium.map(function (e) {
-          return e.custom_emoji_id;
-        }).join("\n");
-        await tg("sendMessage", {
-          chat_id: chatId,
-          text: "Premium Icon ID:\n" + ids
-        });
+        await tg("sendMessage", { chat_id: chatId,
+          text: "Premium Icon ID:\n" + premium.map(function (e) { return e.custom_emoji_id; }).join("\n") });
       } else if (raw.startsWith("/icontest")) {
-        const r = await tg("sendMessage", {
-          chat_id: chatId,
-          text: "ɪᴄᴏɴ ᴛᴇsᴛ",
-          reply_markup: {
-            inline_keyboard: [[
-              B("ʙʟᴜᴇ", "home", "primary", "reply"),
-              B("ɢʀᴇᴇɴ", "home", "success", "script"),
-              B("ʀᴇᴅ", "home", "danger", "stronger")
-            ]]
-          }
-        });
-        if (!r.ok) {
-          await tg("sendMessage", {
-            chat_id: chatId,
-            text: "Icon error: " + r.description
-          });
-        }
+        await tg("sendMessage", { chat_id: chatId, text: "ɪᴄᴏɴ ᴛᴇsᴛ",
+          reply_markup: { inline_keyboard: [[
+            B("ʙʟᴜᴇ", "home", "primary", "reply"),
+            B("ɢʀᴇᴇɴ", "home", "success", "script"),
+            B("ʀᴇᴅ", "home", "danger", "stronger")
+          ]]}});
       } else if (raw.startsWith("/ping")) {
-        await tg("sendMessage", {
-          chat_id: chatId,
-          parse_mode: "HTML",
-          text: "<blockquote>ʀᴇᴘʟʏɴᴇsᴛ ᴀᴄᴛɪᴠᴇ. I am here.</blockquote>"
-        });
+        await tg("sendMessage", { chat_id: chatId, parse_mode: "HTML",
+          text: "<blockquote>ʀᴇᴘʟʏɴᴇsᴛ ᴀᴄᴛɪᴠᴇ. I am here.</blockquote>" });
       } else if (raw.startsWith("/start") && m.chat.type === "private" && !(await isJoined(userId))) {
         await forceJoin(chatId, null);
       } else if (raw.startsWith("/start")) {
@@ -438,11 +374,8 @@ export default async function handler(req, res) {
         else if (m.video) text = m.caption || "Someone sent a video. Generate a reply to send back.";
         else if (!text) text = "Someone sent a message. Generate a reply to send back.";
 
-        if (state === "script") {
-          await handleScript(chatId, text, mode);
-        } else {
-          await handleReply(chatId, text, mode, state);
-        }
+        if (state === "script") await handleScript(chatId, text, mode);
+        else await handleReply(chatId, text, mode, state);
       }
     }
 
@@ -453,7 +386,6 @@ export default async function handler(req, res) {
       const userId = q.from.id;
       const name = (q.from && q.from.first_name) || "friend";
       const data = q.data;
-
       await tg("answerCallbackQuery", { callback_query_id: q.id });
 
       if (data === "verify") {
@@ -462,11 +394,8 @@ export default async function handler(req, res) {
           userState.set(chatId, "reply");
           await show(chatId, msgId, homeText(chatId, name), HOME);
         } else {
-          await tg("answerCallbackQuery", {
-            callback_query_id: q.id,
-            text: "You have not joined all 3 channels yet.",
-            show_alert: true
-          });
+          await tg("answerCallbackQuery", { callback_query_id: q.id,
+            text: "You have not joined all 3 channels yet.", show_alert: true });
           await forceJoin(chatId, msgId);
         }
       } else if (data === "home") {
@@ -482,14 +411,8 @@ export default async function handler(req, res) {
         await setState(chatId, msgId, data.split(":")[1]);
       } else if (data === "another" || data === "funny") {
         const last = lastRequest.get(chatId);
-        if (last) {
-          await handleReply(
-            chatId,
-            last.text,
-            data === "funny" ? "funny" : (userMode.get(chatId) || "serious"),
-            last.state
-          );
-        }
+        if (last) await handleReply(chatId, last.text,
+          data === "funny" ? "funny" : (userMode.get(chatId) || "serious"), last.state);
       } else if (data === "script_now") {
         await regenerateScript(chatId, msgId, "normal");
       } else if (data === "script_softer") {
